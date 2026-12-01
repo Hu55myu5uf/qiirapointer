@@ -75,6 +75,8 @@ router.post('/:id/reviews', authenticateUser, requireSelfOrAdmin('id'), writeLim
                 comment,
                 createdAt: reviewSnap.exists ? reviewSnap.data()!.createdAt : now,
                 updatedAt: now,
+                // An edited review keeps the business's reply
+                ...(reviewSnap.exists && reviewSnap.data()!.vendorReply ? { vendorReply: reviewSnap.data()!.vendorReply } : {}),
             });
             tx.set(vendorRef, totals, { merge: true });
             return previous === null ? 'created' as const : 'updated' as const;

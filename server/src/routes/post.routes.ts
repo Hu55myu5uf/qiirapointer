@@ -5,6 +5,8 @@ import { authenticateUser, optionalAuthenticateUser } from '../utils/authMiddlew
 import { decodeUpload, saveUpload, storagePathOf, UploadError, createVideoUploadUrl, isUploadRef, claimUploadedVideo } from '../utils/fileStorage';
 import { getDisplayProfile, getDisplayProfiles, usableImage } from '../utils/profiles';
 import { resolveMentions, notifyMentions } from '../utils/mentions';
+import { createNotification } from '../utils/notifications';
+import { notifyUser } from '../utils/pushNotifications';
 import { writeLimiter, uploadLimiter } from '../utils/rateLimiter';
 import { storage } from '../config/firebase';
 
@@ -414,9 +416,13 @@ router.get('/:id/comments', optionalAuthenticateUser, async (req: Request, res: 
                 postId: req.params.id,
                 userId: c.userId,
                 userName: p?.name || 'Pointer user',
+                username: p?.username || null,
                 userAvatar: p?.avatar || '',
                 text: c.text || '',
                 mentions: Array.isArray(c.mentions) ? c.mentions : [],
+                // Replies are one level deep: parentId is the top-level comment they sit under
+                parentId: c.parentId || null,
+                replyCount: Math.max(0, Number(c.replyCount) || 0),
                 createdAt: c.createdAt,
                 isVerified: Boolean(p?.isVerified),
                 isAdmin: Boolean(p?.isAdmin),
@@ -451,20 +457,45 @@ router.post('/:id/comments', authenticateUser, writeLimiter, async (req: Request
             return res.status(403).json({ error: 'You cannot comment on this post' });
         }
 
+        // A reply: it always sits under the top-level comment (replying to a reply joins that thread)
+        let parent: { id: string; userId: string; ref: FirebaseFirestore.DocumentReference } | null = null;
+        if (req.body.parentId !== undefined && req.body.parentId !== null && req.body.parentId !== '') {
+            if (typeof req.body.parentId !== 'string') return res.status(400).json({ error: 'Invalid reply' });
+            const target = await db.collection('comments').doc(req.body.parentId).get();
+            if (!target.exists || target.data()!.postId !== post.id) {
+                return res.status(404).json({ error: 'The comment you replied to was deleted' });
+            }
+            const topId = target.data()!.parentId || target.id;
+            const top = topId === target.id ? target : await db.collection('comments').doc(topId).get();
+            if (!top.exists) return res.status(404).json({ error: 'The comment you replied to was deleted' });
+            const commenter = await getDisplayProfile(top.data()!.userId);
+            if (commenter.blockedUserIds.includes(uid)) {
+                return res.status(403).json({ error: 'You cannot reply to this comment' });
+            }
+            // Who is notified: the person whose comment (or reply) was answered
+            parent = { id: top.id, userId: target.data()!.userId, ref: top.ref };
+        }
+
         const me = await getDisplayProfile(uid);
         const commentId = `comment_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
         const mentions = await resolveMentions(text, uid);
-        const comment = { id: commentId, postId: post.id, userId: uid, text, mentions, createdAt: new Date().toISOString() };
+        const comment: Record<string, any> = { id: commentId, postId: post.id, userId: uid, text, mentions, createdAt: new Date().toISOString() };
+        if (parent) comment.parentId = parent.id;
 
         const batch = db.batch();
         batch.set(db.collection('comments').doc(commentId), comment);
         batch.update(postRef, { commentsCount: FieldValue.increment(1) });
+        if (parent) batch.update(parent.ref, { replyCount: FieldValue.increment(1) });
         await batch.commit();
         if (mentions.length) notifyMentions(mentions, me, { postId: post.id, commentId, text }).catch(e => console.warn('Mention note:', e?.message));
+        // The person replied to hears about it (unless it's their own reply, or they were @mentioned already)
+        if (parent && parent.userId !== uid && !mentions.some(m => m.uid === parent!.userId)) {
+            notifyReply(parent.userId, me, { postId: post.id, commentId, text }).catch(e => console.warn('Reply note:', e?.message));
+        }
 
         res.status(201).json({
             message: 'Comment added successfully',
-            comment: { ...comment, userName: me.name, userAvatar: me.avatar, isVerified: me.isVerified, isAdmin: me.isAdmin },
+            comment: { ...comment, parentId: comment.parentId || null, replyCount: 0, userName: me.name, username: me.username || null, userAvatar: me.avatar, isVerified: me.isVerified, isAdmin: me.isAdmin },
         });
     } catch (error: any) {
         console.error('Add comment error:', error);
@@ -545,16 +576,40 @@ export async function deleteComment(commentId: string): Promise<boolean> {
     const snap = await ref.get();
     if (!snap.exists) return false;
 
-    const postId = snap.data()!.postId;
-    const batch = db.batch();
-    batch.delete(ref);
+    const { postId, parentId } = snap.data()!;
+    // A top-level comment takes its replies with it
+    const replies = parentId ? [] : (await db.collection('comments').where('parentId', '==', commentId).get()).docs;
+    const refs = [ref, ...replies.map(d => d.ref)];
+    for (let i = 0; i < refs.length; i += 400) {
+        const batch = db.batch();
+        refs.slice(i, i + 400).forEach(r => batch.delete(r));
+        await batch.commit();
+    }
     if (postId) {
         const postRef = db.collection('posts').doc(postId);
-        batch.delete(postRef.collection('comments').doc(commentId)); // legacy copy, if any
-        if ((await postRef.get()).exists) batch.update(postRef, { commentsCount: FieldValue.increment(-1) });
+        await postRef.collection('comments').doc(commentId).delete().catch(() => {}); // legacy copy, if any
+        if ((await postRef.get()).exists) await postRef.update({ commentsCount: FieldValue.increment(-refs.length) });
     }
-    await batch.commit();
+    if (parentId) {
+        const parentRef = db.collection('comments').doc(parentId);
+        if ((await parentRef.get()).exists) await parentRef.update({ replyCount: FieldValue.increment(-1) });
+    }
     return true;
+}
+
+/** "X replied to your comment": in-app notification + push. Best effort. */
+async function notifyReply(toUid: string, author: { uid: string; name: string; avatar?: string | null }, ctx: { postId: string; commentId: string; text: string }) {
+    const excerpt = ctx.text.length > 140 ? ctx.text.slice(0, 139) + '…' : ctx.text;
+    await createNotification(toUid, {
+        type: 'reply',
+        title: `${author.name} replied to your comment`,
+        body: excerpt,
+        actorId: author.uid,
+        actorName: author.name,
+        actorAvatar: author.avatar || null,
+        data: { postId: ctx.postId, commentId: ctx.commentId },
+    }, `reply_${ctx.commentId}`);
+    await notifyUser(toUid, `${author.name} replied to your comment`, excerpt, { type: 'reply', postId: ctx.postId }).catch(() => false);
 }
 
 export default router;

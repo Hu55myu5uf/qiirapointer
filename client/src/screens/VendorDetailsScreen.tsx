@@ -9,17 +9,15 @@ import {
     Alert,
     Linking,
     Platform,
-    Modal,
-    TextInput,
-    FlatList,
 } from 'react-native';
 // Cached, downscaled images (expo-image) with the same props as React Native Image
 import { Image } from '../components/CachedImage';
 import { vendorAPI, clientAPI, postAPI, moderationAPI } from '../services/api';
 import { listingAPI } from '../services/api';
+import CommentsSheet from '../components/CommentsSheet';
+import ReviewReply from '../components/ReviewReply';
 import { LISTING_CATEGORIES } from '../constants/listings';
 import { mainCategoryOf } from '../constants/categories';
-import { canDeleteComment, confirmDeleteComment } from '../utils/comments';
 import { useAuthStore } from '../store/authStore';
 import { SPACING, FONT_SIZES, BORDER_RADIUS, SHADOWS, CONTENT_MAX_WIDTH } from '../constants/theme';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -139,55 +137,15 @@ export default function VendorDetailsScreen({ route, navigation }: any) {
     // Comments Modal State
     const [commentModalVisible, setCommentModalVisible] = useState<boolean>(false);
     const [activePostForComments, setActivePostForComments] = useState<any>(null);
-    const [comments, setComments] = useState<any[]>([]);
-    const [newCommentText, setNewCommentText] = useState<string>('');
-    const [loadingComments, setLoadingComments] = useState<boolean>(false);
-    const [submittingComment, setSubmittingComment] = useState<boolean>(false);
 
-    const handleOpenComments = async (post: any) => {
+    const handleOpenComments = (post: any) => {
         setActivePostForComments(post);
         setCommentModalVisible(true);
-        setLoadingComments(true);
-        try {
-            const response = await postAPI.getComments(post.id);
-            setComments(response.data.comments || []);
-        } catch (error) {
-            console.error('Fetch comments error:', error);
-        } finally {
-            setLoadingComments(false);
-        }
     };
 
-    const handleAddComment = async () => {
-        if (!newCommentText.trim() || !activePostForComments) return;
-        if (!user) {
-            Alert.alert('Sign In Required', 'Please sign in to comment.');
-            return;
-        }
-        setSubmittingComment(true);
-        try {
-            const userName = user.displayName || user.email?.split('@')[0] || 'User';
-            const response = await postAPI.addComment(activePostForComments.id, {
-                userId: user.uid,
-                userName,
-                userAvatar: user.photoURL || '',
-                text: newCommentText.trim(),
-            });
-
-            setComments((prev) => [response.data.comment, ...prev]);
-            setNewCommentText('');
-
-            setPosts((prev) =>
-                prev.map((p) =>
-                    p.id === activePostForComments.id ? { ...p, commentsCount: (p.commentsCount || 0) + 1 } : p
-                )
-            );
-        } catch (error) {
-            console.error('Add comment error:', error);
-            Alert.alert('Error', 'Failed to post comment');
-        } finally {
-            setSubmittingComment(false);
-        }
+    // Keeps the post's comment count in step with the comments sheet
+    const handleCommentCount = (postId: string, delta: number) => {
+        setPosts((prev: any[]) => prev.map(p => p.id === postId ? { ...p, commentsCount: Math.max(0, (p.commentsCount || 0) + delta) } : p));
     };
 
     const handleDeletePost = async (postId: string) => {
@@ -952,6 +910,14 @@ export default function VendorDetailsScreen({ route, navigation }: any) {
                                                 {review.comment ? (
                                                     <Text style={styles.reviewComment}>{review.comment}</Text>
                                                 ) : null}
+                                                <ReviewReply
+                                                    vendorId={vendor?.uid || vendor?.id || vendorId}
+                                                    reviewId={review.id}
+                                                    reply={review.vendorReply}
+                                                    canReply={Boolean(user?.uid && (user.uid === (vendor?.uid || vendor?.id || vendorId) || userRole === 'admin'))}
+                                                    businessName={vendor?.businessName}
+                                                    onChange={(vendorReply) => setReviews(prev => prev.map(r => r.id === review.id ? { ...r, vendorReply } : r))}
+                                                />
                                                 {user?.uid && review.clientId === user.uid ? (
                                                     <TouchableOpacity
                                                         onPress={() => Alert.alert('Delete your review?', 'Your rating will be removed from this business.', [
@@ -1077,106 +1043,14 @@ export default function VendorDetailsScreen({ route, navigation }: any) {
                 } : null}
             />
 
-            {/* Comments Modal */}
-            <Modal
+            {/* Comments (with replies) */}
+            <CommentsSheet
                 visible={commentModalVisible}
-                animationType="slide"
-                transparent={true}
-                onRequestClose={() => setCommentModalVisible(false)}
-            >
-                <View style={styles.modalOverlay}>
-                    <View style={styles.modalContent}>
-                        {/* Modal Header */}
-                        <View style={styles.modalHeader}>
-                            <Text style={styles.modalTitle}>Comments</Text>
-                            <TouchableOpacity onPress={() => setCommentModalVisible(false)}>
-                                <Ionicons name="close" size={24} color={colors.textPrimary} />
-                            </TouchableOpacity>
-                        </View>
-
-                        {/* Comments List */}
-                        {loadingComments ? (
-                            <View style={styles.commentsLoading}>
-                                <ActivityIndicator size="small" color={colors.primary} />
-                            </View>
-                        ) : comments.length === 0 ? (
-                            <View style={styles.noCommentsContainer}>
-                                <Text style={styles.noCommentsText}>No comments yet. Be the first to comment!</Text>
-                            </View>
-                        ) : (
-                            <FlatList
-                                data={comments}
-                                keyExtractor={(item) => item.id}
-                                style={styles.commentsList}
-                                renderItem={({ item }) => (
-                                    <View style={styles.commentItem}>
-                                        <View style={{ position: 'relative' }}>
-                                            <Image
-                                                source={item.userAvatar ? { uri: item.userAvatar } : PLACEHOLDER_AVATARS.client}
-                                                style={styles.commentAvatar}
-                                            />
-                                            <AvatarVerificationBadge
-                                                isVerified={Boolean(item.isVerified ?? item.is_verified)}
-                                                isAdmin={item.role === 'admin' || item.isAdmin}
-                                                size={12}
-                                            />
-                                        </View>
-                                        <View style={styles.commentTextContainer}>
-                                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                                                <Text style={[styles.commentUserName, { flexShrink: 1 }]}>{item.userName}</Text>
-                                                <VerificationBadgeInline
-                                                    isVerified={Boolean(item.isVerified ?? item.is_verified)}
-                                                    isAdmin={item.role === 'admin' || item.isAdmin}
-                                                    size={12}
-                                                />
-                                            </View>
-                                            <Text style={styles.commentBody}>{item.text}</Text>
-                                        </View>
-                                        {canDeleteComment(item, activePostForComments, user?.uid, userRole === 'admin') ? (
-                                            <TouchableOpacity
-                                                onPress={() => confirmDeleteComment(activePostForComments.id, item.id, (id) => {
-                                                    setComments((prev: any[]) => prev.filter(c => c.id !== id));
-                                                })}
-                                                accessibilityRole="button"
-                                                accessibilityLabel="Delete comment"
-                                                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                                                style={{ padding: 6, alignSelf: 'flex-start' }}
-                                            >
-                                                <Ionicons name="trash-outline" size={16} color={colors.textTertiary} />
-                                            </TouchableOpacity>
-                                        ) : null}
-                                    </View>
-                                )}
-                            />
-                        )}
-
-                        {/* Comment Input */}
-                        <View style={styles.commentInputRow}>
-                            <TextInput
-                                style={styles.commentTextInput}
-                                placeholder="Add a comment..."
-                                placeholderTextColor={colors.textTertiary}
-                                value={newCommentText}
-                                onChangeText={setNewCommentText}
-                            />
-                            <TouchableOpacity
-                                style={[
-                                    styles.sendCommentButton,
-                                    !newCommentText.trim() && { opacity: 0.5 },
-                                ]}
-                                onPress={handleAddComment}
-                                disabled={!newCommentText.trim() || submittingComment}
-                            >
-                                {submittingComment ? (
-                                    <ActivityIndicator size="small" color={colors.primary} />
-                                ) : (
-                                    <Ionicons name="send" size={20} color={colors.primary} />
-                                )}
-                            </TouchableOpacity>
-                        </View>
-                    </View>
-                </View>
-            </Modal>
+                post={activePostForComments}
+                onClose={() => setCommentModalVisible(false)}
+                onCountChange={handleCommentCount}
+                navigation={navigation}
+            />
 
             {/* Direct Order Placement Modal */}
             {selectedProductForOrder && (

@@ -96,15 +96,38 @@ export async function deleteAccountData(uid: string): Promise<{ deletedDocuments
 
     // Comments they wrote on other people's posts (those posts' comment counters are corrected)
     const commentCountFixes = new Map<string, { ref: Ref; n: number }>();
-    for (const doc of (await db.collection('comments').where('userId', '==', uid).get()).docs) {
+    const replyCountFixes = new Map<string, { ref: Ref; n: number }>();
+    const ownComments = (await db.collection('comments').where('userId', '==', uid).get()).docs;
+    const ownCommentIds = new Set(ownComments.map(d => d.id));
+    const countRemoval = (postId: string | undefined) => {
+        if (!postId || ownPosts.has(postId)) return;
+        const postRef = db.collection('posts').doc(postId);
+        const entry = commentCountFixes.get(postRef.path) || { ref: postRef, n: 0 };
+        entry.n++;
+        commentCountFixes.set(postRef.path, entry);
+    };
+    for (const doc of ownComments) {
         toDelete.push(doc.ref);
-        const postId = doc.data().postId;
+        const { postId, parentId } = doc.data();
+        countRemoval(postId);
         if (postId && !ownPosts.has(postId)) {
-            const postRef = db.collection('posts').doc(postId);
-            toDelete.push(postRef.collection('comments').doc(doc.id)); // legacy copy, if any
-            const entry = commentCountFixes.get(postRef.path) || { ref: postRef, n: 0 };
-            entry.n++;
-            commentCountFixes.set(postRef.path, entry);
+            toDelete.push(db.collection('posts').doc(postId).collection('comments').doc(doc.id)); // legacy copy, if any
+        }
+        if (parentId) {
+            // Their reply under someone else's comment: that comment's reply count drops
+            if (!ownCommentIds.has(parentId)) {
+                const parentRef = db.collection('comments').doc(parentId);
+                const entry = replyCountFixes.get(parentRef.path) || { ref: parentRef, n: 0 };
+                entry.n++;
+                replyCountFixes.set(parentRef.path, entry);
+            }
+        } else {
+            // Other people's replies under their comment go with it
+            for (const reply of (await db.collection('comments').where('parentId', '==', doc.id).get()).docs) {
+                if (ownCommentIds.has(reply.id)) continue;
+                toDelete.push(reply.ref);
+                countRemoval(reply.data().postId);
+            }
         }
     }
 
@@ -142,6 +165,9 @@ export async function deleteAccountData(uid: string): Promise<{ deletedDocuments
 
     for (const { ref, n } of commentCountFixes.values()) {
         await ref.update({ commentsCount: FieldValue.increment(-n) }).catch(() => {}); // post may be gone
+    }
+    for (const { ref, n } of replyCountFixes.values()) {
+        await ref.update({ replyCount: FieldValue.increment(-n) }).catch(() => {}); // comment may be gone
     }
 
     await deleteUserFiles(uid);

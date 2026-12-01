@@ -996,16 +996,26 @@ function MainApp() {
   useEffect(() => {
     if (!user?.uid) return;
     return addNotificationListeners((target) => {
-      if (target.type !== 'message' || !target.conversationId) return;
-      const open = () => {
-        if (!navigationRef.isReady()) return setTimeout(open, 300);
-        navigationRef.navigate('Messages', {
+      const go = (fn: () => void) => {
+        const run = () => (navigationRef.isReady() ? fn() : setTimeout(run, 300));
+        run();
+      };
+      const role = useAuthStore.getState().userRole;
+      const nav: any = navigationRef;
+      if (target.type === 'message' && target.conversationId) {
+        go(() => nav.navigate('Messages', {
           screen: 'Chat',
           params: { conversationId: target.conversationId, otherUserId: target.senderId },
           initial: false,
-        });
-      };
-      open();
+        }));
+      } else if ((target.type === 'mention' || target.type === 'reply') && target.postId && role !== 'admin') {
+        // "X mentioned you" / "X replied to your comment": open the post's comments
+        go(() => nav.navigate('Explore', { screen: 'ExploreMain', params: { openPostId: target.postId } }));
+      } else if (target.type === 'review' && target.vendorId && role !== 'vendor') {
+        // "Business replied to your review"
+        const params = { vendorId: target.vendorId, initialTab: 'reviews' };
+        go(() => nav.navigate(role === 'admin' ? 'Dashboard' : 'Explore', { screen: 'VendorDetails', params, initial: false }));
+      }
     });
   }, [user?.uid]);
 

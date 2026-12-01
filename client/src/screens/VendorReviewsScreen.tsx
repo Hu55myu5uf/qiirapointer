@@ -20,6 +20,7 @@ import { AvatarVerificationBadge, VerificationBadgeInline } from '../components/
 import TabSwipeHandler from '../components/TabSwipeHandler';
 import BrandHeader from '../components/BrandHeader';
 import { openChat } from '../navigation/openChat';
+import ReviewReply, { VendorReply } from '../components/ReviewReply';
 
 interface Review {
     id: string;
@@ -33,6 +34,7 @@ interface Review {
     clientId?: string;
     isVerified?: boolean;
     isAdmin?: boolean;
+    vendorReply?: VendorReply;
 }
 
 interface PostComment {
@@ -128,7 +130,17 @@ export default function VendorReviewsScreen({ navigation }: any) {
                     </View>
                     <Text style={styles.ratingStars}>{renderStars(item.rating)}</Text>
                 </View>
-                <Text style={styles.commentBody}>{item.comment}</Text>
+                {item.comment ? <Text style={styles.commentBody}>{item.comment}</Text> : null}
+                {user ? (
+                    <ReviewReply
+                        vendorId={user.uid}
+                        reviewId={item.id}
+                        reply={item.vendorReply}
+                        canReply
+                        businessName={(user as any)?.businessName || 'you'}
+                        onChange={(vendorReply) => setReviews(prev => prev.map(r => r.id === item.id ? { ...r, vendorReply } : r))}
+                    />
+                ) : null}
             </View>
         );
     };

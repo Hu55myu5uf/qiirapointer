@@ -4,7 +4,6 @@ import {
     View,
     Text,
     StyleSheet,
-    FlatList,
     TouchableOpacity,
     TextInput,
     ActivityIndicator,
@@ -31,7 +30,7 @@ import { PLACEHOLDER_AVATARS } from '../assets';
 import { POPULAR_CATEGORIES, subCategoryOf, mainCategoryOf } from '../constants/categories';
 import CategoryPickerModal from '../components/CategoryPickerModal';
 import { postAPI, moderationAPI } from '../services/api';
-import { canDeleteComment, confirmDeleteComment } from '../utils/comments';
+import CommentsSheet from '../components/CommentsSheet';
 import { sharePost, shareVendorProfile } from '../services/shareService';
 import VerificationBadge, { VerificationBadgeInline } from '../components/VerificationBadge';
 import CartButton from '../components/CartButton';
@@ -232,10 +231,6 @@ export default function ExploreScreen({ navigation, route }: any) {
     // Comments Modal State
     const [commentModalVisible, setCommentModalVisible] = useState<boolean>(false);
     const [activePost, setActivePost] = useState<any>(null);
-    const [comments, setComments] = useState<any[]>([]);
-    const [newCommentText, setNewCommentText] = useState<string>('');
-    const [loadingComments, setLoadingComments] = useState<boolean>(false);
-    const [submittingComment, setSubmittingComment] = useState<boolean>(false);
     const [selectedPostToShare, setSelectedPostToShare] = useState<any>(null);
     const [reportModalData, setReportModalData] = useState<{
         visible: boolean;
@@ -454,56 +449,14 @@ export default function ExploreScreen({ navigation, route }: any) {
         }
     };
 
-    const handleOpenComments = async (post: any) => {
+    const handleOpenComments = (post: any) => {
         setActivePost(post);
         setCommentModalVisible(true);
-        setLoadingComments(true);
-        try {
-            const response = await postAPI.getComments(post.id);
-            setComments(response.data.comments || []);
-        } catch (error) {
-            console.error('Fetch comments error:', error);
-        } finally {
-            setLoadingComments(false);
-        }
     };
 
-    const handleAddComment = async () => {
-        if (!newCommentText.trim() || !activePost) return;
-
-        if (!currentUserId) {
-            Alert.alert('Sign In Required', 'Please sign in to comment.');
-            return;
-        }
-
-        setSubmittingComment(true);
-        try {
-            const authUser = auth.currentUser;
-            const storeUser = useAuthStore.getState().user;
-            const userName = authUser?.displayName || (storeUser as any)?.displayName || authUser?.email?.split('@')[0] || 'User';
-            const userAvatar = authUser?.photoURL || (storeUser as any)?.photoURL || (storeUser as any)?.profileImage || (storeUser as any)?.avatar || '';
-            const response = await postAPI.addComment(activePost.id, {
-                userId: currentUserId,
-                userName,
-                userAvatar,
-                text: newCommentText.trim(),
-            });
-
-            setComments((prev) => [response.data.comment, ...prev]);
-            setNewCommentText('');
-
-            // Increment count on active post & list
-            setPosts((prev) =>
-                prev.map((p) =>
-                    p.id === activePost.id ? { ...p, commentsCount: (p.commentsCount || 0) + 1 } : p
-                )
-            );
-        } catch (error) {
-            console.error('Add comment error:', error);
-            Alert.alert('Error', 'Failed to post comment');
-        } finally {
-            setSubmittingComment(false);
-        }
+    // Keeps the post's comment count in step with the comments sheet
+    const handleCommentCount = (postId: string, delta: number) => {
+        setPosts(prev => prev.map(p => p.id === postId ? { ...p, commentsCount: Math.max(0, (p.commentsCount || 0) + delta) } : p));
     };
 
     const handleShare = async (post: any) => {
@@ -550,64 +503,26 @@ export default function ExploreScreen({ navigation, route }: any) {
         );
     });
 
-    const renderHeaderComposer = () => {
-        const authUser = auth.currentUser;
-        const storeUser = useAuthStore.getState().user;
-        const currentAvatar = authUser?.photoURL || (storeUser as any)?.photoURL || (storeUser as any)?.profileImage || '';
-        return (
-            <View style={styles.communityComposerCard}>
-                <View style={styles.composerTopRow}>
-                    <Image
-                        source={currentAvatar ? { uri: currentAvatar } : PLACEHOLDER_AVATARS.client}
-                        style={styles.composerAvatar}
-                    />
-                    <TouchableOpacity
-                        style={styles.composerInputButton}
-                        onPress={() => setClientPostModalVisible(true)}
-                        activeOpacity={0.8}
-                    >
-                        <Text style={styles.composerPlaceholderText} numberOfLines={1}>
-                            Share an experience or ask the community...
-                        </Text>
-                    </TouchableOpacity>
-                </View>
-                <View style={styles.composerBottomRow}>
-                    <TouchableOpacity
-                        style={styles.composerActionChip}
-                        onPress={() => {
-                            setClientPostFlair('question');
-                            setClientPostModalVisible(true);
-                        }}
-                    >
-                        <Ionicons name="help-circle-outline" size={16} color="#3B82F6" />
-                        <Text style={styles.composerActionText}>Ask Question</Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                        style={styles.composerActionChip}
-                        onPress={() => {
-                            setClientPostFlair('shoutout');
-                            setClientPostModalVisible(true);
-                        }}
-                    >
-                        <Ionicons name="star-outline" size={16} color="#F59E0B" />
-                        <Text style={styles.composerActionText}>Vendor Review</Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                        style={styles.composerActionChip}
-                        onPress={() => {
-                            setClientPostFlair('update');
-                            setClientPostModalVisible(true);
-                        }}
-                    >
-                        <Ionicons name="image-outline" size={16} color="#10B981" />
-                        <Text style={styles.composerActionText}>Photo / Update</Text>
-                    </TouchableOpacity>
-                </View>
-            </View>
-        );
-    };
+    // The + in the top bar: a small menu instead of a big "Share an experience" card in the feed
+    const [createMenuVisible, setCreateMenuVisible] = useState(false);
+    const createOptions: Array<{ key: string; icon: any; color: string; title: string; hint: string; onPress: () => void }> = [
+        ...(userRole === 'vendor' ? [{
+            key: 'product', icon: 'pricetag-outline', color: colors.primary, title: 'Product post or reel',
+            hint: 'Show your products, prices and videos', onPress: () => navigation.navigate('CreatePost'),
+        }] : []),
+        {
+            key: 'question', icon: 'help-circle-outline', color: '#3B82F6', title: 'Ask a question',
+            hint: 'Get answers from the community', onPress: () => { setClientPostFlair('question'); setClientPostModalVisible(true); },
+        },
+        {
+            key: 'shoutout', icon: 'star-outline', color: '#F59E0B', title: 'Recommend a vendor',
+            hint: 'Tell others about a business you liked', onPress: () => { setClientPostFlair('shoutout'); setClientPostModalVisible(true); },
+        },
+        {
+            key: 'update', icon: 'image-outline', color: '#10B981', title: 'Photo / update',
+            hint: 'Share an experience with a photo', onPress: () => { setClientPostFlair('update'); setClientPostModalVisible(true); },
+        },
+    ];
 
     const handlePostMoreOptions = (item: any) => {
         const isSelf = auth.currentUser?.uid === (item.authorId || item.vendorId);
@@ -930,8 +845,8 @@ export default function ExploreScreen({ navigation, route }: any) {
                         <HeaderIconButton
                             icon="add"
                             filled
-                            label={userRole === 'vendor' ? 'New post' : 'Share or ask the community'}
-                            onPress={() => (userRole === 'vendor' ? navigation.navigate('CreatePost') : setClientPostModalVisible(true))}
+                            label="Create a post"
+                            onPress={() => setCreateMenuVisible(true)}
                         />
                     </>
                 }
@@ -1106,7 +1021,6 @@ export default function ExploreScreen({ navigation, route }: any) {
                     extraData={`${playingPostId}|${feedMuted}|${isScreenFocused}`}
                     viewabilityConfig={feedViewability}
                     onViewableItemsChanged={onFeedViewable}
-                    ListHeaderComponent={activeTab === 'feed' ? renderHeaderComposer : undefined}
                     ListEmptyComponent={
                         <View style={styles.emptyContainer}>
                             <Ionicons name="images-outline" size={56} color={colors.textTertiary} />
@@ -1159,105 +1073,51 @@ export default function ExploreScreen({ navigation, route }: any) {
                 />
             )}
 
-            {/* Comments Modal */}
+            {/* Create menu (opened from the + in the top bar) */}
             <Modal
-                visible={commentModalVisible}
+                visible={createMenuVisible}
+                transparent
                 animationType="slide"
-                transparent={true}
-                onRequestClose={() => setCommentModalVisible(false)}
+                onRequestClose={() => setCreateMenuVisible(false)}
             >
-                <View style={styles.modalOverlay}>
-                    <View style={styles.modalContent}>
-                        {/* Modal Header */}
-                        <View style={styles.modalHeader}>
-                            <Text style={styles.modalTitle}>Comments</Text>
-                            <TouchableOpacity onPress={() => setCommentModalVisible(false)}>
-                                <Ionicons name="close" size={24} color={colors.textPrimary} />
-                            </TouchableOpacity>
-                        </View>
-
-                        {/* Comments List */}
-                        {loadingComments ? (
-                            <View style={styles.commentsLoading}>
-                                <ActivityIndicator size="small" color={colors.primary} />
-                            </View>
-                        ) : comments.length === 0 ? (
-                            <View style={styles.noCommentsContainer}>
-                                <Text style={styles.noCommentsText}>No comments yet. Be the first to comment!</Text>
-                            </View>
-                        ) : (
-                            <FlatList
-                                data={comments}
-                                keyExtractor={(item) => item.id}
-                                style={styles.commentsList}
-                                renderItem={({ item }) => (
-                                    <View style={styles.commentItem}>
-                                        <View style={{ position: 'relative' }}>
-                                            <Image
-                                                source={item.userAvatar ? { uri: item.userAvatar } : PLACEHOLDER_AVATARS.client}
-                                                style={styles.commentAvatar}
-                                            />
+                <TouchableWithoutFeedback onPress={() => setCreateMenuVisible(false)}>
+                    <View style={styles.menuBackdrop}>
+                        <TouchableWithoutFeedback>
+                            <View style={[styles.menuSheet, { paddingBottom: SPACING.lg + insets.bottom }]}>
+                                <View style={styles.menuHandle} />
+                                <Text style={styles.menuTitle}>Create</Text>
+                                {createOptions.map(o => (
+                                    <TouchableOpacity
+                                        key={o.key}
+                                        style={styles.menuRow}
+                                        onPress={() => { setCreateMenuVisible(false); o.onPress(); }}
+                                        accessibilityRole="button"
+                                        accessibilityLabel={o.title}
+                                    >
+                                        <View style={[styles.menuIcon, { backgroundColor: o.color + '22' }]}>
+                                            <Ionicons name={o.icon} size={20} color={o.color} />
                                         </View>
-                                        <View style={styles.commentTextContainer}>
-                                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                                                <Text style={[styles.commentUserName, { flexShrink: 1 }]}>{item.userName}</Text>
-                                                <VerificationBadgeInline
-                                                    isVerified={Boolean(item.isVerified ?? item.is_verified)}
-                                                    isAdmin={item.role === 'admin' || item.isAdmin}
-                                                    size={12}
-                                                />
-                                            </View>
-                                            <MentionText style={styles.commentBody} text={item.text} mentions={item.mentions} navigation={navigation} />
+                                        <View style={{ flex: 1, minWidth: 0 }}>
+                                            <Text style={styles.menuRowTitle}>{o.title}</Text>
+                                            <Text style={styles.menuRowHint} numberOfLines={1}>{o.hint}</Text>
                                         </View>
-                                        {canDeleteComment(item, activePost, currentUserId, userRole === 'admin') ? (
-                                            <TouchableOpacity
-                                                onPress={() => confirmDeleteComment(activePost.id, item.id, (id) => {
-                                                    setComments((prev: any[]) => prev.filter(c => c.id !== id));
-                                                    setPosts(prev => prev.map(p => p.id === activePost.id ? { ...p, commentsCount: Math.max(0, (p.commentsCount || 1) - 1) } : p));
-                                                })}
-                                                accessibilityRole="button"
-                                                accessibilityLabel="Delete comment"
-                                                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                                                style={{ padding: 6, alignSelf: 'flex-start' }}
-                                            >
-                                                <Ionicons name="trash-outline" size={16} color={colors.textTertiary} />
-                                            </TouchableOpacity>
-                                        ) : null}
-                                    </View>
-                                )}
-                            />
-                        )}
-
-                        {/* Comment Input (typing "@" suggests people to mention) */}
-                        <View style={{ paddingHorizontal: SPACING.md }}>
-                            <MentionSuggestions text={newCommentText} onChangeText={setNewCommentText} max={4} />
-                        </View>
-                        <View style={styles.commentInputRow}>
-                            <TextInput
-                                style={styles.commentTextInput}
-                                placeholder="Add a comment..."
-                                placeholderTextColor={colors.textTertiary}
-                                value={newCommentText}
-                                onChangeText={setNewCommentText}
-                            />
-                            <TouchableOpacity
-                                style={[
-                                    styles.sendCommentButton,
-                                    !newCommentText.trim() && { opacity: 0.5 },
-                                ]}
-                                onPress={handleAddComment}
-                                disabled={!newCommentText.trim() || submittingComment}
-                            >
-                                {submittingComment ? (
-                                    <ActivityIndicator size="small" color={colors.primary} />
-                                ) : (
-                                    <Ionicons name="send" size={20} color={colors.primary} />
-                                )}
-                            </TouchableOpacity>
-                        </View>
+                                        <Ionicons name="chevron-forward" size={18} color={colors.textTertiary} />
+                                    </TouchableOpacity>
+                                ))}
+                            </View>
+                        </TouchableWithoutFeedback>
                     </View>
-                </View>
+                </TouchableWithoutFeedback>
             </Modal>
+
+            {/* Comments (with replies) */}
+            <CommentsSheet
+                visible={commentModalVisible}
+                post={activePost}
+                onClose={() => setCommentModalVisible(false)}
+                onCountChange={handleCommentCount}
+                navigation={navigation}
+            />
 
             {/* Client Community Post Modal */}
             <Modal
@@ -1887,63 +1747,24 @@ const getStyles = (colors: any, topInset: number = 0) => {
             padding: SPACING.xs,
         },
 
-        // Community Composer Card
-        communityComposerCard: {
+        // Create menu
+        menuBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.45)' },
+        menuSheet: {
             backgroundColor: colors.surface,
-            marginHorizontal: SPACING.md,
-            marginBottom: SPACING.md,
-            borderRadius: BORDER_RADIUS.lg,
-            borderWidth: 1,
-            borderColor: colors.border,
-            padding: SPACING.md,
-            ...SHADOWS.small,
-        },
-        composerTopRow: {
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: SPACING.sm,
-            marginBottom: SPACING.sm,
-        },
-        composerAvatar: {
-            width: 38,
-            height: 38,
-            borderRadius: 19,
-            backgroundColor: colors.surfaceLight,
-        },
-        composerInputButton: {
-            flex: 1,
-            backgroundColor: colors.surfaceLight,
+            borderTopLeftRadius: 20,
+            borderTopRightRadius: 20,
             paddingHorizontal: SPACING.md,
-            paddingVertical: 10,
-            borderRadius: BORDER_RADIUS.round,
-            borderWidth: 1,
-            borderColor: colors.border,
+            paddingTop: SPACING.sm,
+            width: '100%',
+            maxWidth: 680,
+            alignSelf: 'center',
         },
-        composerPlaceholderText: {
-            fontSize: FONT_SIZES.sm,
-            color: colors.textTertiary,
-        },
-        composerBottomRow: {
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'space-around',
-            borderTopWidth: 1,
-            borderTopColor: colors.border,
-            paddingTop: SPACING.xs,
-        },
-        composerActionChip: {
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 4,
-            paddingVertical: 6,
-            paddingHorizontal: 8,
-            borderRadius: BORDER_RADIUS.sm,
-        },
-        composerActionText: {
-            fontSize: FONT_SIZES.xs,
-            fontWeight: '600',
-            color: colors.textSecondary,
-        },
+        menuHandle: { width: 40, height: 4, borderRadius: 2, backgroundColor: colors.border, alignSelf: 'center', marginBottom: SPACING.sm },
+        menuTitle: { fontSize: FONT_SIZES.md, fontWeight: '800', color: colors.textPrimary, marginBottom: SPACING.xs, paddingHorizontal: SPACING.xs },
+        menuRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md, paddingVertical: 12, paddingHorizontal: SPACING.xs, minHeight: 56 },
+        menuIcon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+        menuRowTitle: { fontSize: FONT_SIZES.md, fontWeight: '700', color: colors.textPrimary },
+        menuRowHint: { fontSize: FONT_SIZES.sm, color: colors.textSecondary, marginTop: 1 },
 
         // Client Post Card & Badges
         clientPostCard: {

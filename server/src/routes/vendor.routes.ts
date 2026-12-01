@@ -7,6 +7,8 @@ import { getDisplayProfiles, clearProfileCache, usableImage } from '../utils/pro
 import { toVendorResponse, getApprovedVendors, invalidateVendorList, validLatLng, distanceMeters, verificationState, isListed } from '../utils/vendors';
 import { checkFieldLock, lockedUntil } from '../utils/fieldLocks';
 import { uploadLimiter, writeLimiter } from '../utils/rateLimiter';
+import { createNotification } from '../utils/notifications';
+import { notifyUser } from '../utils/pushNotifications';
 
 const router = Router();
 
@@ -303,6 +305,73 @@ router.post('/upload-document', authenticateUser, uploadLimiter, async (req: Req
     }
 });
 
+const MAX_REVIEW_REPLY_LENGTH = 1000;
+
+/**
+ * @route   PUT /api/vendors/:id/reviews/:reviewId/reply
+ * @desc    The business answers a review publicly (one reply per review; sending again edits it)
+ * @access  The business owner (or an admin)
+ */
+router.put('/:id/reviews/:reviewId/reply', authenticateUser, requireSelfOrAdmin('id'), writeLimiter, async (req: Request, res: Response) => {
+    try {
+        const text = typeof req.body.text === 'string' ? req.body.text.trim() : '';
+        if (!text) return res.status(400).json({ error: 'Write a reply first' });
+        if (text.length > MAX_REVIEW_REPLY_LENGTH) {
+            return res.status(400).json({ error: `Replies can be at most ${MAX_REVIEW_REPLY_LENGTH} characters` });
+        }
+        const ref = db.collection('reviews').doc(req.params.reviewId);
+        const review = await ref.get();
+        if (!review.exists || review.data()!.vendorId !== req.params.id) {
+            return res.status(404).json({ error: 'Review not found' });
+        }
+        const now = new Date().toISOString();
+        const before = review.data()!.vendorReply;
+        const vendorReply = { text, createdAt: before?.createdAt || now, updatedAt: now };
+        await ref.update({ vendorReply });
+
+        // The reviewer hears about the first reply (not every edit)
+        if (!before?.text) {
+            const clientId = review.data()!.clientId;
+            const store = await db.collection('vendors').doc(req.params.id).get();
+            const business = store.data()?.businessName || 'The business';
+            const excerpt = text.length > 140 ? text.slice(0, 139) + '…' : text;
+            createNotification(clientId, {
+                type: 'review',
+                title: `${business} replied to your review`,
+                body: excerpt,
+                actorId: req.params.id,
+                actorName: business,
+                actorAvatar: usableImage(store.data()?.businessImage) || null,
+                data: { vendorId: req.params.id, reviewId: review.id },
+            }, `review_reply_${review.id}`).catch(() => null);
+            notifyUser(clientId, `${business} replied to your review`, excerpt, { type: 'review', vendorId: req.params.id }).catch(() => false);
+        }
+        res.status(200).json({ message: 'Reply saved', vendorReply });
+    } catch (error: any) {
+        console.error('Review reply error:', error);
+        res.status(500).json({ error: 'Failed to save reply' });
+    }
+});
+
+/**
+ * @route   DELETE /api/vendors/:id/reviews/:reviewId/reply
+ * @access  The business owner (or an admin)
+ */
+router.delete('/:id/reviews/:reviewId/reply', authenticateUser, requireSelfOrAdmin('id'), async (req: Request, res: Response) => {
+    try {
+        const ref = db.collection('reviews').doc(req.params.reviewId);
+        const review = await ref.get();
+        if (!review.exists || review.data()!.vendorId !== req.params.id) {
+            return res.status(404).json({ error: 'Review not found' });
+        }
+        await ref.update({ vendorReply: null });
+        res.status(200).json({ message: 'Reply deleted' });
+    } catch (error: any) {
+        console.error('Delete review reply error:', error);
+        res.status(500).json({ error: 'Failed to delete reply' });
+    }
+});
+
 /**
  * @route   GET /api/vendors/:id/reviews
  * @access  Public
@@ -330,6 +399,10 @@ router.get('/:id/reviews', async (req: Request, res: Response) => {
                 reviewerAvatar: p?.avatar || null,
                 isVerified: Boolean(p?.isVerified),
                 isAdmin: Boolean(p?.isAdmin),
+                // The business's one public answer to this review, if any
+                vendorReply: r.vendorReply?.text
+                    ? { text: String(r.vendorReply.text), createdAt: r.vendorReply.createdAt || null, updatedAt: r.vendorReply.updatedAt || null }
+                    : null,
             };
         });
         res.status(200).json({ reviews });

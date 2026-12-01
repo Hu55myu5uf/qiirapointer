@@ -21,7 +21,7 @@ import { PLACEHOLDER_AVATARS } from '../assets';
 
 type AppNotification = {
     id: string;
-    type: 'missed_call' | 'review' | 'verification_approved' | 'verification_rejected' | 'listing_rejected' | 'mention' | 'community' | 'system';
+    type: 'missed_call' | 'review' | 'verification_approved' | 'verification_rejected' | 'listing_rejected' | 'mention' | 'reply' | 'community' | 'system';
     title: string;
     body: string;
     actorId?: string | null;
@@ -41,6 +41,7 @@ const ICONS: Record<AppNotification['type'], { name: string; tint: 'error' | 'pr
     verification_rejected: { name: 'shield-outline', tint: 'error' },
     listing_rejected: { name: 'storefront-outline', tint: 'error' },
     mention: { name: 'at', tint: 'primary' },
+    reply: { name: 'chatbubble-ellipses', tint: 'primary' },
     community: { name: 'people', tint: 'primary' },
     system: { name: 'information-circle', tint: 'primary' },
 };
@@ -118,6 +119,13 @@ export default function NotificationsScreen({ navigation }: any) {
                 }
                 return;
             case 'review':
+                // "X replied to your review": open that business's reviews
+                if (n.data?.reviewId && n.data?.vendorId) {
+                    const params = { vendorId: n.data.vendorId, initialTab: 'reviews' };
+                    if (userRole === 'admin') navigation.navigate('Dashboard', { screen: 'VendorDetails', params, initial: false });
+                    else navigation.navigate('Explore', { screen: 'VendorDetails', params, initial: false });
+                    return;
+                }
                 navigation.navigate(userRole === 'vendor' ? 'Reviews' : 'Profile');
                 return;
             case 'verification_approved':
@@ -134,6 +142,7 @@ export default function NotificationsScreen({ navigation }: any) {
                 }
                 return;
             case 'mention':
+            case 'reply':
                 if (n.data?.postId) navigation.navigate('Explore', { screen: 'ExploreMain', params: { openPostId: n.data.postId } });
                 return;
         }

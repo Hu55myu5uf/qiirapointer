@@ -107,7 +107,9 @@ export type NotificationTarget =
     | { type: 'message'; conversationId: string; senderId?: string }
     | { type: 'call'; callId: string }
     | { type: 'vendor_approval' }
-    | { type: 'new_review' };
+    | { type: 'new_review' }
+    | { type: 'mention' | 'reply'; postId: string }
+    | { type: 'review'; vendorId: string };
 
 /**
  * Listen for notification taps (including the one that opened the app).

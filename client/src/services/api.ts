@@ -110,6 +110,11 @@ export const vendorAPI = {
     getById: (id: string) => api.get(`/vendors/${id}`),
     getReviews: (id: string) => api.get(`/vendors/${id}/reviews`),
     getComments: (id: string) => api.get(`/vendors/${id}/comments`),
+    // The business's one public answer to a review (sending again edits it)
+    replyToReview: (vendorId: string, reviewId: string, text: string) =>
+        api.put(`/vendors/${vendorId}/reviews/${encodeURIComponent(reviewId)}/reply`, { text }),
+    deleteReviewReply: (vendorId: string, reviewId: string) =>
+        api.delete(`/vendors/${vendorId}/reviews/${encodeURIComponent(reviewId)}/reply`),
     addReview: (vendorId: string, data: any) =>
         api.post(`/clients/${data.clientId || data.userId || 'anonymous'}/reviews`, { vendorId, ...data }),
     updateProfile: (id: string, data: any) => api.put(`/vendors/${id}/profile`, data),
@@ -260,7 +265,8 @@ export const postAPI = {
     // Delete a comment: its author, the post's owner, or an admin
     deleteComment: (postId: string, commentId: string) =>
         api.delete(`/posts/${postId}/comments/${commentId}`),
-    addComment: (id: string, data: { userId: string; userName: string; userAvatar?: string; text: string }) =>
+    // parentId: the comment being replied to (replies are one level deep)
+    addComment: (id: string, data: { userId: string; userName: string; userAvatar?: string; text: string; parentId?: string }) =>
         api.post(`/posts/${id}/comments`, data),
     deletePost: (id: string, params?: { userId?: string; role?: string }) =>
         api.delete(`/posts/${id}`, { data: params, params }),
