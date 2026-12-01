@@ -225,8 +225,8 @@ router.get('/analytics', async (_req: Request, res: Response) => {
             getApprovedVendors(),
         ]);
         // "Active" = exactly what Discover shows; listed stores without a category are hidden there
-        const activeVendors = listed.filter(v => hasCategory(v)).length;
-        const incompleteVendors = listed.length - activeVendors;
+        const activeVendors = listed.filter(v => hasCategory(v) && !v.isAdmin).length;
+        const incompleteVendors = listed.filter(v => !hasCategory(v) && !v.isAdmin).length;
         res.status(200).json({ totalUsers, totalVendors, activeVendors, incompleteVendors, pendingVendors, totalReviews });
     } catch (error: any) {
         console.error('Get analytics error:', error);

@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { Alert as RNAlert, Platform } from 'react-native';
 import { useAuthStore } from './authStore';
+import { useToastStore } from './toastStore';
 
 export type AlertType = 'info' | 'success' | 'warning' | 'error' | 'confirm';
 
@@ -40,7 +41,8 @@ function inferAlertType(title: string, message?: string, buttons?: ThemedAlertBu
     if (combined.includes('error') || combined.includes('failed') || combined.includes('denied') || combined.includes('unable') || combined.includes('invalid')) {
         return 'error';
     }
-    if (combined.includes('success') || combined.includes('saved') || combined.includes('verified') || combined.includes('completed') || combined.includes('published') || combined.includes('🎉')) {
+    if (combined.includes('success') || combined.includes('saved') || combined.includes('verified') || combined.includes('completed') || combined.includes('published') || combined.includes('🎉')
+        || /^(deleted|sent|updated|added|submitted|copied|done|removed)\b/i.test((title || '').trim())) {
         return 'success';
     }
     if (combined.includes('warning') || combined.includes('suspended') || combined.includes('required') || combined.includes('missing')) {
@@ -53,6 +55,39 @@ function inferAlertType(title: string, message?: string, buttons?: ThemedAlertBu
         return 'confirm';
     }
     return 'info';
+}
+
+const GENERIC_TITLE = /^(success|done|saved|sent|deleted|updated|added|submitted|copied|removed|error|failed|oops|sorry)[!.]?$/i;
+const stripEmoji = (t: string) => t.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, '').replace(/\s+/g, ' ').trim();
+
+/**
+ * Quick results ("Saved", "Failed to update profile") show as the small ✓ / ✕ toast instead
+ * of a pop-up. Questions (several buttons), warnings and long explanations stay as pop-ups.
+ * Returns true when the alert was shown as a toast.
+ */
+function tryToast(type: AlertType, title: string, message: string | undefined, buttons: ThemedAlertButton[] | undefined, onDismiss?: () => void): boolean {
+    if (type !== 'success' && type !== 'error') return false;
+    const real = (buttons || []).filter(Boolean);
+    if (real.length > 1) return false;
+    if (real.length === 1 && real[0].style === 'destructive') return false;
+    const msg = stripEmoji(message || '');
+    const head = stripEmoji(title || '');
+    if (type === 'success' && msg.length > 120) return false;
+    if (type === 'error' && msg.length > 160) return false;
+
+    let caption: string;
+    if (type === 'success') {
+        caption = head && !GENERIC_TITLE.test(head) ? head : msg;
+    } else {
+        // For failures the reason matters most
+        caption = msg || (GENERIC_TITLE.test(head) ? '' : head);
+    }
+    useToastStore.getState().show(type, caption);
+    // The OK action (often "go back") runs straight away; the toast stays on top while it does
+    try { const r = real[0]?.onPress?.(); if (r && typeof (r as any).catch === 'function') (r as any).catch((e: any) => console.error('Alert OK error:', e)); }
+    catch (e) { console.error('Alert OK error:', e); }
+    try { onDismiss?.(); } catch {}
+    return true;
 }
 
 const SIGN_IN_PROMPT_ID = 'sign-in-prompt';
@@ -86,6 +121,9 @@ export const useAlertStore = create<AlertStoreState>((set, get) => ({
             showSignInPrompt(() => useAuthStore.getState().requestSignIn('Login'));
             return;
         }
+        const inferred: AlertType = options?.type || inferAlertType(title, message, buttons);
+        if (tryToast(inferred, title, message, buttons, options?.onDismiss)) return;
+
         let alertButtons: ThemedAlertButton[] = [];
 
         if (buttons && buttons.length > 0) {
@@ -99,7 +137,7 @@ export const useAlertStore = create<AlertStoreState>((set, get) => ({
             ];
         }
 
-        const type: AlertType = options?.type || inferAlertType(title, message, buttons);
+        const type: AlertType = inferred;
 
         set({
             currentAlert: {

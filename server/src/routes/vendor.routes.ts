@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import crypto from 'crypto';
 import { db } from '../config/firebase';
-import { authenticateUser, optionalAuthenticateUser, requireSelfOrAdmin } from '../utils/authMiddleware';
+import { authenticateUser, optionalAuthenticateUser, requireSelfOrAdmin, MASTER_ADMIN_UID } from '../utils/authMiddleware';
 import { decodeUpload, saveUpload, isOwnPrivateRef, UploadError, FileKind } from '../utils/fileStorage';
 import { getDisplayProfiles, clearProfileCache, usableImage } from '../utils/profiles';
 import { toVendorResponse, getApprovedVendors, invalidateVendorList, validLatLng, distanceMeters, verificationState, isListed } from '../utils/vendors';
@@ -71,9 +71,11 @@ function vendorChanged(uid: string) {
  *          optional radius (metres). Paging: limit (max 100) + offset.
  * @access  Public
  */
-router.get('/', async (req: Request, res: Response) => {
+router.get('/', optionalAuthenticateUser, async (req: Request, res: Response) => {
     try {
         const { category, search } = req.query;
+        const viewer: any = (req as any).user;
+        const viewerIsAdmin = Boolean(viewer && (viewer.isAdmin || viewer.role === 'admin' || viewer.uid === MASTER_ADMIN_UID));
         const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 100);
         const offset = Math.max(Number(req.query.offset) || 0, 0);
         const origin = validLatLng({ latitude: req.query.latitude, longitude: req.query.longitude });
@@ -81,6 +83,9 @@ router.get('/', async (req: Request, res: Response) => {
 
         // Discover lists businesses only: a vendor appears once their profile has a category
         let vendors: any[] = (await getApprovedVendors()).filter(v => Boolean(mainCategoryOf(v.category)));
+        // The Pointer admin account is not a business: only the admin sees it in Discover
+        // (its posts still show in Explore for everyone)
+        if (!viewerIsAdmin) vendors = vendors.filter(v => !v.isAdmin);
 
         if (typeof category === 'string' && category && category !== 'All') {
             vendors = vendors.filter(v => matchesCategory(v.category, category));

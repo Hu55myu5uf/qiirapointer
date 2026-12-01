@@ -17,6 +17,7 @@ import {
     StatusBar,
     KeyboardAvoidingView,
     Animated,
+    TouchableWithoutFeedback,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 // Cached, downscaled images (expo-image) with the same props as React Native Image
@@ -39,7 +40,7 @@ import { MentionText, MentionSuggestions } from '../components/Mentions';
 import SharePostModal from '../components/SharePostModal';
 import ReportModal from '../components/ReportModal';
 import TabSwipeHandler from '../components/TabSwipeHandler';
-import ShowcaseFeed from '../components/ShowcaseFeed';
+import ShowcaseFeed, { ShowcaseVideo, isVideoUri } from '../components/ShowcaseFeed';
 import { auth } from '../config/firebase';
 import { useAuthStore } from '../store/authStore';
 import { useCartStore } from '../store/cartStore';
@@ -47,7 +48,11 @@ import { openChat } from '../navigation/openChat';
 
 
 // Multi-media carousel component for posts with multiple images
-function PostMediaCarousel({ item, colors, styles }: { item: any; colors: any; styles: any }) {
+function PostMediaCarousel({ item, colors, styles, isActive = false, muted = true, onToggleMute }: {
+    item: any; colors: any; styles: any;
+    /** This post is the one mostly on screen: its video plays (muted until tapped). */
+    isActive?: boolean; muted?: boolean; onToggleMute?: () => void;
+}) {
     const [activeIndex, setActiveIndex] = React.useState(0);
     const mediaList: string[] = (item.mediaUrls && item.mediaUrls.length > 0)
         ? item.mediaUrls
@@ -58,6 +63,30 @@ function PostMediaCarousel({ item, colors, styles }: { item: any; colors: any; s
     const { width: windowWidth } = useWindowDimensions();
     const [measuredWidth, setMeasuredWidth] = React.useState(0);
     const containerWidth = measuredWidth || Math.min(windowWidth, 680);
+
+    const isVideoAt = (url: string, idx: number) => isVideoUri(url) || (isReel && idx === 0 && item.mediaType !== 'image');
+    const hasVideo = mediaList.some((u, i) => isVideoAt(u, i));
+    const poster = item.thumbnailUrl && !isVideoUri(item.thumbnailUrl) ? item.thumbnailUrl : undefined;
+
+    // Only the video on screen gets a player; the rest show their cover picture
+    const renderMedia = (url: string, idx: number) => {
+        if (!isVideoAt(url, idx)) {
+            return <Image source={{ uri: url }} style={styles.postMedia} resizeMode="cover" />;
+        }
+        const playing = isActive && idx === activeIndex;
+        return (
+            <TouchableWithoutFeedback onPress={onToggleMute} accessibilityLabel="Video. Tap to turn sound on or off">
+                <View style={styles.postMedia}>
+                    {poster ? <Image source={{ uri: poster }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : null}
+                    {playing ? (
+                        <ShowcaseVideo uri={url} shouldPlay isMuted={muted} options={idx === 0 ? item.videoOptions : undefined} />
+                    ) : (
+                        <View style={styles.playHint}><Ionicons name="play" size={28} color="#fff" /></View>
+                    )}
+                </View>
+            </TouchableWithoutFeedback>
+        );
+    };
 
     const handleScroll = (event: any) => {
         const x = event.nativeEvent.contentOffset.x;
@@ -79,21 +108,27 @@ function PostMediaCarousel({ item, colors, styles }: { item: any; colors: any; s
                     style={{ width: containerWidth }}
                 >
                     {mediaList.map((url: string, idx: number) => (
-                        <Image
-                            key={idx}
-                            source={{ uri: url }}
-                            style={[styles.postMedia, { width: containerWidth }]}
-                            resizeMode="cover"
-                        />
+                        <View key={idx} style={{ width: containerWidth, height: '100%' }}>
+                            {renderMedia(url, idx)}
+                        </View>
                     ))}
                 </ScrollView>
             ) : (
-                <Image
-                    source={{ uri: mediaList[0] }}
-                    style={styles.postMedia}
-                    resizeMode="cover"
-                />
+                renderMedia(mediaList[0], 0)
             )}
+
+            {/* Sound on / off for the playing video */}
+            {hasVideo && isActive ? (
+                <TouchableOpacity
+                    onPress={onToggleMute}
+                    style={styles.muteButton}
+                    accessibilityRole="button"
+                    accessibilityLabel={muted ? 'Turn sound on' : 'Turn sound off'}
+                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                >
+                    <Ionicons name={muted ? 'volume-mute' : 'volume-high'} size={16} color="#fff" />
+                </TouchableOpacity>
+            ) : null}
 
             {/* Reel badge */}
             {isReel && (
@@ -156,6 +191,14 @@ export default function ExploreScreen({ navigation, route }: any) {
     const insets = useSafeAreaInsets();
     const styles = useMemo(() => getStyles(colors, insets.top), [colors, insets.top]);
     const isScreenFocused = useIsFocused();
+    // Feed videos: the post mostly on screen plays, muted until the viewer taps it
+    const [playingPostId, setPlayingPostId] = useState<string | null>(null);
+    const [feedMuted, setFeedMuted] = useState(true);
+    const feedViewability = useRef({ itemVisiblePercentThreshold: 60, minimumViewTime: 150 }).current;
+    const onFeedViewable = useRef(({ viewableItems }: { viewableItems: Array<{ item: any; isViewable: boolean }> }) => {
+        const first = viewableItems.find(v => v.isViewable && v.item?.id);
+        setPlayingPostId(first ? first.item.id : null);
+    }).current;
 
     const [activeTab, setActiveTab] = useState<'feed' | 'reels'>('feed');
     // Collapsing top area on the feed (the Showcase player keeps a fixed bar)
@@ -741,7 +784,14 @@ export default function ExploreScreen({ navigation, route }: any) {
 
                 {/* Media Image(s) / Reel (if present) */}
                 {hasMedia ? (
-                    <PostMediaCarousel item={item} colors={colors} styles={styles} />
+                    <PostMediaCarousel
+                        item={item}
+                        colors={colors}
+                        styles={styles}
+                        isActive={item.id === playingPostId && isScreenFocused && activeTab === 'feed'}
+                        muted={feedMuted}
+                        onToggleMute={() => setFeedMuted(m => !m)}
+                    />
                 ) : null}
 
                 {/* Action Bar */}
@@ -1053,6 +1103,9 @@ export default function ExploreScreen({ navigation, route }: any) {
                     data={filteredPosts}
                     keyExtractor={(item) => item.id}
                     renderItem={renderPostItem}
+                    extraData={`${playingPostId}|${feedMuted}|${isScreenFocused}`}
+                    viewabilityConfig={feedViewability}
+                    onViewableItemsChanged={onFeedViewable}
                     ListHeaderComponent={activeTab === 'feed' ? renderHeaderComposer : undefined}
                     ListEmptyComponent={
                         <View style={styles.emptyContainer}>
@@ -1599,6 +1652,16 @@ const getStyles = (colors: any, topInset: number = 0) => {
             width: '100%',
             height: '100%',
             resizeMode: 'cover',
+            backgroundColor: '#000',
+        },
+        playHint: {
+            position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
+            alignItems: 'center', justifyContent: 'center',
+        },
+        muteButton: {
+            position: 'absolute', right: SPACING.sm, bottom: SPACING.sm,
+            width: 30, height: 30, borderRadius: 15,
+            backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center',
         },
         reelBadge: {
             position: 'absolute',

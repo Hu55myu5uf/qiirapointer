@@ -597,12 +597,15 @@ router.get('/room/:callId', async (req: Request, res: Response): Promise<any> =>
     <title>Pointer Live Call</title>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+        /* Pinned to the window itself: 100vh can be measured before the app finishes laying the
+           call screen out, which left part of the screen uncovered on some phones. */
+        html { position: fixed; top: 0; right: 0; bottom: 0; left: 0; overflow: hidden; background-color: #0D0E12; }
         body {
             background-color: #0D0E12;
             color: #FFFFFF;
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            width: 100vw;
-            height: 100vh;
+            width: 100%;
+            height: 100%;
             overflow: hidden;
             display: flex;
             flex-direction: column;
@@ -614,9 +617,11 @@ router.get('/room/:callId', async (req: Request, res: Response): Promise<any> =>
             width: 100%;
             height: 100%;
             object-fit: cover;
-            position: absolute;
+            position: fixed;
             top: 0;
             left: 0;
+            right: 0;
+            bottom: 0;
             background: #13141B;
             display: ${isVideo ? 'block' : 'none'};
         }
@@ -848,13 +853,13 @@ router.get('/room/:callId', async (req: Request, res: Response): Promise<any> =>
             }
         }
 
-        // Fill the screen with the other person's video, unless the picture's shape differs a lot
-        // from the screen's (e.g. their phone is sideways): then show it whole instead of a close-up.
+        // The other person's video always fills the whole screen, cropped at the edges like
+        // WhatsApp. (Showing a sideways picture whole left large dark bands above and below it.)
         function fitRemoteVideo() {
-            if (!remoteVideo || !remoteVideo.videoWidth) return;
-            const videoPortrait = remoteVideo.videoHeight >= remoteVideo.videoWidth;
-            const screenPortrait = window.innerHeight >= window.innerWidth;
-            remoteVideo.style.objectFit = videoPortrait === screenPortrait ? 'cover' : 'contain';
+            if (!remoteVideo) return;
+            remoteVideo.style.objectFit = 'cover';
+            remoteVideo.style.width = window.innerWidth + 'px';
+            remoteVideo.style.height = window.innerHeight + 'px';
         }
         window.addEventListener('resize', fitRemoteVideo);
 

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo } from 'react';
 import {
     View,
     Text,
@@ -20,6 +20,7 @@ import { useCartStore, CartItem } from '../store/cartStore';
 import { auth } from '../config/firebase';
 import { VerificationBadgeInline } from '../components/VerificationBadge';
 import { openChat } from '../navigation/openChat';
+import { useAuthStore } from '../store/authStore';
 
 export default function CartScreen({ navigation }: any) {
     const { colors } = useTheme();
@@ -28,6 +29,31 @@ export default function CartScreen({ navigation }: any) {
 
     const { items, totalItems, subtotal, currency, updateQuantity, removeItem, clearCart, fetchCart, loadLocalCart } = useCartStore();
     const userId = auth.currentUser?.uid;
+    const userRole = useAuthStore(s => s.userRole);
+
+    // One header only: the app's own (with its back arrow), with "Clear" on the right
+    useLayoutEffect(() => {
+        navigation.setOptions({
+            title: 'Saved Items & Cart',
+            headerRight: items.length > 0 ? () => (
+                <TouchableOpacity onPress={handleClearCart} style={styles.clearHeaderButton} accessibilityRole="button" accessibilityLabel="Clear cart">
+                    <Text style={styles.clearHeaderText}>Clear</Text>
+                </TouchableOpacity>
+            ) : undefined,
+        });
+    }, [navigation, items.length, styles]);
+
+    // Opens the main Explore page, whichever tab the cart was opened from.
+    // (From inside the Explore tab, a plain navigate('Explore') left the cart on screen.)
+    const openExplore = () => {
+        if (userRole === 'admin') {
+            navigation.navigate('Discover', { screen: 'HomeMain' });
+            return;
+        }
+        const here = navigation.getState?.()?.routeNames || [];
+        if (here.includes('ExploreMain')) navigation.popTo('ExploreMain');
+        else navigation.navigate('Explore', { screen: 'ExploreMain' });
+    };
 
     useEffect(() => {
         if (userId) {
@@ -148,23 +174,7 @@ export default function CartScreen({ navigation }: any) {
 
     return (
         <View style={styles.container}>
-            {/* Header */}
-            <View style={styles.header}>
-                <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-                    <Ionicons name="arrow-back" size={24} color={colors.textPrimary} />
-                </TouchableOpacity>
-                <View style={styles.headerTitleContainer}>
-                    <Text style={styles.headerTitle}>Saved Items & Cart</Text>
-                    <Text style={styles.headerSubtitle}>{totalItems} item(s)</Text>
-                </View>
-                {items.length > 0 ? (
-                    <TouchableOpacity onPress={handleClearCart} style={styles.clearHeaderButton}>
-                        <Text style={styles.clearHeaderText}>Clear</Text>
-                    </TouchableOpacity>
-                ) : (
-                    <View style={{ width: 40 }} />
-                )}
-            </View>
+            <Text style={styles.countLine}>{totalItems} item(s)</Text>
 
             {items.length === 0 ? (
                 <View style={styles.emptyContainer}>
@@ -175,7 +185,7 @@ export default function CartScreen({ navigation }: any) {
                     </Text>
                     <TouchableOpacity
                         style={styles.exploreButton}
-                        onPress={() => navigation.navigate('Explore')}
+                        onPress={openExplore}
                     >
                         <Ionicons name="sparkles" size={18} color={colors.textInverse} />
                         <Text style={styles.exploreButtonText}>Explore Products & Deals</Text>
@@ -232,6 +242,12 @@ const getStyles = (colors: any, topInset: number = 0) => {
     // Real safe-area inset (notch, punch-hole camera, landscape); fall back to the status bar height
     const statusBarHeight = topInset || (Platform.OS === 'android' ? (StatusBar.currentHeight || 24) : 0);
     return StyleSheet.create({
+        countLine: {
+            fontSize: FONT_SIZES.sm,
+            color: colors.textSecondary,
+            paddingHorizontal: SPACING.md,
+            paddingTop: SPACING.sm,
+        },
         container: {
             flex: 1,
             backgroundColor: colors.background,

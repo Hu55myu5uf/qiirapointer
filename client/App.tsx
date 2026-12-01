@@ -54,6 +54,7 @@ import { useFonts } from 'expo-font';
 import { Montserrat_900Black } from '@expo-google-fonts/montserrat/900Black';
 import IncomingCallModal from './src/components/IncomingCallModal';
 import ThemedAlertModal from './src/components/ThemedAlertModal';
+import ToastHost from './src/components/ToastHost';
 import AdminPreviewBanner from './src/components/AdminPreviewBanner';
 import { useCallStore } from './src/store/callStore';
 import { initGlobalAlertPatch } from './src/store/alertStore';
@@ -1176,6 +1177,7 @@ function MainApp() {
           )}
           <IncomingCallModal navigation={navigationRef} />
           <ThemedAlertModal />
+          <ToastHost />
         </NavigationContainer>
     </AppFrame>
   );

@@ -21,9 +21,14 @@ import { useVideoPlayer, VideoView } from 'expo-video';
 // Looping, chrome-less video player driven by play/mute props (expo-video)
 // Edits chosen when the video was posted: play only start..end, and optionally without its sound.
 // (The file itself is not re-encoded; the player applies them.)
+/** True for a video file link (mp4 / mov / webm), with or without a query string. */
+export function isVideoUri(uri?: string | null): boolean {
+    return Boolean(uri && /\.(mp4|mov|webm|m4v)(\?|#|$)/i.test(uri));
+}
+
 export type VideoOptions = { muted?: boolean; start?: number; end?: number | null } | null | undefined;
 
-function ShowcaseVideo({ uri, shouldPlay, isMuted, options }: { uri: string; shouldPlay: boolean; isMuted: boolean; options?: VideoOptions }) {
+export function ShowcaseVideo({ uri, shouldPlay, isMuted, options }: { uri: string; shouldPlay: boolean; isMuted: boolean; options?: VideoOptions }) {
     const start = Math.max(0, Number(options?.start) || 0);
     const end = options?.end && options.end > start ? options.end : null;
     const forceMuted = options?.muted === true;
