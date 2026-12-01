@@ -16,12 +16,13 @@ import { vendorAPI, clientAPI, postAPI, moderationAPI } from '../services/api';
 import { listingAPI } from '../services/api';
 import CommentsSheet from '../components/CommentsSheet';
 import ReviewReply from '../components/ReviewReply';
+import { AboutCard, InfoTiles } from '../components/ProfileKit';
+import { verifiedTile, locationTile, hoursTile, categoryTile, sinceTile } from '../utils/profileTiles';
 import { LISTING_CATEGORIES } from '../constants/listings';
 import { mainCategoryOf } from '../constants/categories';
 import { useAuthStore } from '../store/authStore';
 import { SPACING, FONT_SIZES, BORDER_RADIUS, SHADOWS, CONTENT_MAX_WIDTH } from '../constants/theme';
 import { LinearGradient } from 'expo-linear-gradient';
-import { isCurrentlyOpen, getHoursDisplayString, DAY_LABELS } from '../utils/businessHours';
 import { useTheme } from '../context/ThemeContext';
 import { PLACEHOLDER_AVATARS } from '../assets';
 import { VerificationBadgeInline, AvatarVerificationBadge } from '../components/VerificationBadge';
@@ -331,6 +332,23 @@ export default function VendorDetailsScreen({ route, navigation }: any) {
 
     if (!vendor) return null;
 
+    const ADMIN_UID = 'v8MwaOet0ISfZAWXIDAPAGcg1td2';
+    const vIsAdmin = Boolean(vendor.userInfo?.role === 'admin' || vendor.role === 'admin' || vendor.uid === ADMIN_UID || vendor.id === ADMIN_UID);
+    const vIsVerified = Boolean(vendor.isVerified || vendor.is_verified || vendor.userInfo?.isVerified || vIsAdmin);
+    const aboutText = vendor.aboutUs || vendor.about_us || vendor.description || vendor.bio || '';
+    // Details live in small tiles inside the About section; tapping one shows the rest
+    const profileTiles = [
+        verifiedTile(vIsVerified, vIsAdmin),
+        locationTile(vendor.address, vendor.location),
+        hoursTile(vendor.businessHours),
+        categoryTile(vendor.category),
+        agentListingCount > 0 ? {
+            key: 'homes', icon: 'home-outline', label: 'Homes & Spaces', value: `${agentListingCount} listed`, tone: 'neutral' as const,
+            onPress: () => navigation.navigate('Listings', { agentId: vendor.id || vendor.uid, agentName: vendor.businessName }),
+        } : null,
+        sinceTile(vendor.createdAt),
+    ];
+
     // Use vendor business image or a high quality placeholder avatar
     const renderAvatar = () => {
         const imageUri = vendor.businessImage || vendor.business_image;
@@ -368,8 +386,8 @@ export default function VendorDetailsScreen({ route, navigation }: any) {
                     <View style={styles.avatarContainer}>
                         {renderAvatar()}
                         <AvatarVerificationBadge
-                            isVerified={Boolean(vendor.isVerified || vendor.is_verified || vendor.userInfo?.isVerified || vendor.role === 'admin' || vendor.userInfo?.role === 'admin' || vendor.uid === 'v8MwaOet0ISfZAWXIDAPAGcg1td2' || vendor.id === 'v8MwaOet0ISfZAWXIDAPAGcg1td2')}
-                            isAdmin={Boolean(vendor.userInfo?.role === 'admin' || vendor.role === 'admin' || vendor.uid === 'v8MwaOet0ISfZAWXIDAPAGcg1td2' || vendor.id === 'v8MwaOet0ISfZAWXIDAPAGcg1td2')}
+                            isVerified={vIsVerified}
+                            isAdmin={vIsAdmin}
                             size={24}
                         />
                     </View>
@@ -418,23 +436,13 @@ export default function VendorDetailsScreen({ route, navigation }: any) {
                         <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4 }}>
                             <Text style={styles.businessName}>{vendor.businessName}</Text>
                             <VerificationBadgeInline
-                                isVerified={Boolean(vendor.isVerified || vendor.is_verified || vendor.userInfo?.isVerified || vendor.role === 'admin' || vendor.userInfo?.role === 'admin' || vendor.uid === 'v8MwaOet0ISfZAWXIDAPAGcg1td2' || vendor.id === 'v8MwaOet0ISfZAWXIDAPAGcg1td2')}
-                                isAdmin={Boolean(vendor.userInfo?.role === 'admin' || vendor.role === 'admin' || vendor.uid === 'v8MwaOet0ISfZAWXIDAPAGcg1td2' || vendor.id === 'v8MwaOet0ISfZAWXIDAPAGcg1td2')}
+                                isVerified={vIsVerified}
+                                isAdmin={vIsAdmin}
                                 size={20}
                             />
                         </View>
                         <CategoryLabel category={vendor.category} />
 
-                        {agentListingCount > 0 ? (
-                            <TouchableOpacity
-                                onPress={() => navigation.navigate('Listings', { agentId: vendor.id || vendor.uid, agentName: vendor.businessName })}
-                                style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', marginTop: 8, paddingHorizontal: 12, minHeight: 36, borderRadius: 18, borderWidth: 1, borderColor: colors.primary }}
-                                accessibilityRole="button"
-                            >
-                                <Ionicons name="home-outline" size={15} color={colors.primary} />
-                                <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 13 }}>See their listings ({agentListingCount})</Text>
-                            </TouchableOpacity>
-                        ) : null}
 
                         {/* Stats Row */}
                         <View style={styles.statsRow}>
@@ -456,11 +464,6 @@ export default function VendorDetailsScreen({ route, navigation }: any) {
                                 <Text style={styles.statLabel}>Reviews</Text>
                             </TouchableOpacity>
 
-                            {vendor.address ? (
-                                <View style={[styles.statItem, { flex: 1 }]}>
-                                    <Text style={styles.statLabel} numberOfLines={1}>📍 {vendor.address}</Text>
-                                </View>
-                            ) : null}
                         </View>
 
                         {/* Direct Action Row: Chat, Call & Review */}
@@ -505,12 +508,15 @@ export default function VendorDetailsScreen({ route, navigation }: any) {
                         </View>
                     </View>
 
+                    <AboutCard title="About" text={aboutText} emptyText="This business hasn't written about itself yet." style={{ marginHorizontal: 0, marginTop: 0, marginBottom: SPACING.md }}>
+                        <InfoTiles embedded tiles={profileTiles} />
+                    </AboutCard>
+
                     {/* Tabs */}
                     <ProfileTabs
                         tabs={[
                             { key: 'posts', label: 'Posts' },
                             { key: 'catalog', label: 'Catalog' },
-                            { key: 'about', label: 'About us' },
                             { key: 'services', label: 'Services' },
                             { key: 'docs', label: 'Docs' },
                             { key: 'reviews', label: 'Reviews' },
@@ -526,65 +532,6 @@ export default function VendorDetailsScreen({ route, navigation }: any) {
 
                     {/* Tab Content */}
                     <View style={styles.contentArea}>
-                        {activeTab === 'about' && (
-                            <View>
-                                <Text style={styles.bodyText}>{vendor.aboutUs || vendor.about_us || vendor.description || vendor.bio || 'No about us information available.'}</Text>
-
-                                {/* Business Hours Section */}
-                                <View style={styles.hoursSection}>
-                                    <View style={styles.hoursSectionHeader}>
-                                        <Text style={styles.hoursSectionTitle}>🕐 Business Hours</Text>
-                                        {vendor.businessHours ? (
-                                            <View style={[
-                                                styles.openStatusBadge,
-                                                isCurrentlyOpen(vendor.businessHours).isOpen
-                                                    ? styles.openBadge
-                                                    : styles.closedBadge
-                                            ]}>
-                                                <Text style={styles.openStatusText}>
-                                                    {isCurrentlyOpen(vendor.businessHours).isOpen ? '● Open' : '● Closed'}
-                                                </Text>
-                                            </View>
-                                        ) : null}
-                                    </View>
-
-                                    {vendor.businessHours ? (
-                                        <View style={styles.hoursList}>
-                                            {(['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as const).map((day) => (
-                                                <View key={day} style={styles.hoursRow}>
-                                                    <Text style={styles.dayLabel}>{DAY_LABELS[day]}</Text>
-                                                    <Text style={[
-                                                        styles.hoursValue,
-                                                        vendor.businessHours[day]?.closed && styles.closedText
-                                                    ]}>
-                                                        {vendor.businessHours[day]
-                                                            ? getHoursDisplayString(vendor.businessHours[day])
-                                                            : 'Not set'}
-                                                    </Text>
-                                                </View>
-                                            ))}
-                                        </View>
-                                    ) : (
-                                        <Text style={styles.noHoursText}>Business hours not available</Text>
-                                    )}
-                                    <View style={[styles.quickReviewCard, isOwnStore && styles.hidden]}>
-                                        <View style={{ flex: 1 }}>
-                                            <Text style={styles.quickReviewTitle}>Have you worked with this vendor?</Text>
-                                            <Text style={styles.quickReviewSub}>Leave a quick rating & review</Text>
-                                        </View>
-                                        <TouchableOpacity
-                                            style={styles.quickReviewBtn}
-                                            onPress={() => openWriteReview()}
-                                            activeOpacity={0.8}
-                                        >
-                                            <Ionicons name="star" size={14} color="#F59E0B" />
-                                            <Text style={styles.quickReviewBtnText}>Rate Vendor</Text>
-                                        </TouchableOpacity>
-                                    </View>
-                                </View>
-                            </View>
-                        )}
-
                         {activeTab === 'services' && (
                             <View>
                                 <Text style={styles.bodyText}>{vendor.services || 'No services listed.'}</Text>

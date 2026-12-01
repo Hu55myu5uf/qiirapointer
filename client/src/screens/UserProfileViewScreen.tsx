@@ -22,6 +22,9 @@ import { LinearGradient } from 'expo-linear-gradient';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { VerificationBadgeInline, AvatarVerificationBadge } from '../components/VerificationBadge';
 import ReportModal from '../components/ReportModal';
+import { AboutCard, InfoTiles, InfoTile } from '../components/ProfileKit';
+import { verifiedTile, locationTile, categoryTile, sinceTile } from '../utils/profileTiles';
+import { openChat } from '../navigation/openChat';
 import { auth } from '../config/firebase';
 
 export default function UserProfileViewScreen({ route, navigation }: any) {
@@ -131,6 +134,35 @@ export default function UserProfileViewScreen({ route, navigation }: any) {
     const isVendor = profile.role === 'vendor';
     const [reportModalVisible, setReportModalVisible] = useState(false);
     const isSelf = auth.currentUser?.uid === userId;
+    const ADMIN_UID = 'v8MwaOet0ISfZAWXIDAPAGcg1td2';
+    const pIsAdmin = profile.role === 'admin' || userId === ADMIN_UID;
+    const pIsVerified = Boolean(profile.isVerified || pIsAdmin);
+
+    const handleMessage = () => openChat(navigation, {
+        otherUserId: userId,
+        otherUserName: profile.fullName,
+        otherUserImage: profile.profileImage || '',
+        receiverId: userId,
+        receiverName: profile.fullName,
+        receiverImage: profile.profileImage || '',
+        ...(isVendor ? { vendorId: userId } : {}),
+    });
+
+    // Details as tiles inside one section; tapping a tile shows the rest
+    const tiles: Array<InfoTile | null> = [
+        verifiedTile(pIsVerified, pIsAdmin, isVendor ? 'business' : 'person'),
+        isVendor ? locationTile(profile.address, null) : null,
+        isVendor ? categoryTile(profile.category) : null,
+        profile.phoneNumber ? {
+            key: 'phone', icon: 'call-outline', label: 'Phone', value: 'Call', tone: 'neutral',
+            sheet: { title: 'Phone', body: profile.phoneNumber, actions: [{ label: 'Call', icon: 'call', primary: true, onPress: handleCall }] },
+        } : null,
+        profile.email ? {
+            key: 'email', icon: 'mail-outline', label: 'Email', value: 'Send email', tone: 'neutral',
+            sheet: { title: 'Email', body: profile.email, actions: [{ label: 'Write an email', icon: 'mail', primary: true, onPress: handleEmail }] },
+        } : null,
+        sinceTile(profile.createdAt),
+    ];
 
     const handleMoreOptions = () => {
         if (isSelf) return;
@@ -232,7 +264,7 @@ export default function UserProfileViewScreen({ route, navigation }: any) {
                                 style={styles.avatar}
                                 onError={() => setAvatarError(true)}
                             />
-                            <AvatarVerificationBadge isVerified={Boolean(profile.isVerified || profile.role === 'admin' || userId === 'v8MwaOet0ISfZAWXIDAPAGcg1td2')} isAdmin={profile.role === 'admin' || userId === 'v8MwaOet0ISfZAWXIDAPAGcg1td2'} size={24} />
+                            <AvatarVerificationBadge isVerified={pIsVerified} isAdmin={pIsAdmin} size={24} />
                             {!profile.isVerified && profile.role !== 'admin' && <View style={styles.onlineIndicator} />}
                         </View>
                     </View>
@@ -241,7 +273,7 @@ export default function UserProfileViewScreen({ route, navigation }: any) {
                     <View style={styles.nameSection}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
                             <Text style={styles.fullName}>{profile.fullName}</Text>
-                            <VerificationBadgeInline isVerified={Boolean(profile.isVerified || profile.role === 'admin' || userId === 'v8MwaOet0ISfZAWXIDAPAGcg1td2')} isAdmin={profile.role === 'admin' || userId === 'v8MwaOet0ISfZAWXIDAPAGcg1td2'} size={20} />
+                            <VerificationBadgeInline isVerified={pIsVerified} isAdmin={pIsAdmin} size={20} />
                         </View>
                         {profile.username ? (
                             <Text style={{ color: colors.textSecondary, fontSize: 14, fontWeight: '600', textAlign: 'center', marginTop: 2 }}>@{profile.username}</Text>
@@ -262,7 +294,7 @@ export default function UserProfileViewScreen({ route, navigation }: any) {
 
                     {/* Quick Actions */}
                     <View style={styles.actionRow}>
-                        <TouchableOpacity style={styles.actionButton} onPress={() => navigation.goBack()}>
+                        <TouchableOpacity style={styles.actionButton} onPress={handleMessage} disabled={isSelf}>
                             <Ionicons name="chatbubble" size={20} color={colors.primary} />
                             <Text style={styles.actionLabel}>Message</Text>
                         </TouchableOpacity>
@@ -285,16 +317,14 @@ export default function UserProfileViewScreen({ route, navigation }: any) {
                     <ActivityIndicator size="small" color={colors.primary} style={{ marginTop: SPACING.xl }} />
                 ) : (
                     <>
-                        {/* About / Description (if vendor) */}
-                        {profile.description ? (
-                            <View style={styles.card}>
-                                <View style={styles.cardHeader}>
-                                    <Ionicons name="information-circle-outline" size={20} color={colors.primary} />
-                                    <Text style={styles.cardTitle}>About</Text>
-                                </View>
-                                <Text style={styles.cardBody}>{profile.description}</Text>
-                            </View>
-                        ) : null}
+                        <AboutCard
+                            title={isVendor ? 'About' : 'Profile'}
+                            text={isVendor ? profile.description : null}
+                            emptyText={isVendor ? "This business hasn't written about itself yet." : undefined}
+                            style={{ marginHorizontal: 0, marginTop: 0, marginBottom: SPACING.md }}
+                        >
+                            <InfoTiles embedded tiles={tiles} />
+                        </AboutCard>
 
                         {/* Services (if vendor) */}
                         {profile.services ? (
@@ -306,62 +336,6 @@ export default function UserProfileViewScreen({ route, navigation }: any) {
                                 <Text style={styles.cardBody}>{profile.services}</Text>
                             </View>
                         ) : null}
-
-                        {/* Contact Information Card */}
-                        <View style={styles.card}>
-                            <View style={styles.cardHeader}>
-                                <Ionicons name="person-outline" size={20} color={colors.primary} />
-                                <Text style={styles.cardTitle}>Contact Information</Text>
-                            </View>
-
-                            {profile.email ? (
-                                <TouchableOpacity style={styles.infoRow} onPress={handleEmail}>
-                                    <View style={[styles.infoIconWrapper, { backgroundColor: '#fef3c7' }]}>
-                                        <Ionicons name="mail-outline" size={18} color="#f59e0b" />
-                                    </View>
-                                    <View style={styles.infoContent}>
-                                        <Text style={styles.infoLabel}>Email</Text>
-                                        <Text style={styles.infoValue}>{profile.email}</Text>
-                                    </View>
-                                    <Ionicons name="chevron-forward" size={16} color={colors.textTertiary} />
-                                </TouchableOpacity>
-                            ) : null}
-
-                            {profile.phoneNumber ? (
-                                <TouchableOpacity style={styles.infoRow} onPress={handleCall}>
-                                    <View style={[styles.infoIconWrapper, { backgroundColor: '#dcfce7' }]}>
-                                        <Ionicons name="call-outline" size={18} color="#22c55e" />
-                                    </View>
-                                    <View style={styles.infoContent}>
-                                        <Text style={styles.infoLabel}>Phone</Text>
-                                        <Text style={styles.infoValue}>{profile.phoneNumber}</Text>
-                                    </View>
-                                    <Ionicons name="chevron-forward" size={16} color={colors.textTertiary} />
-                                </TouchableOpacity>
-                            ) : null}
-
-                            {profile.address ? (
-                                <View style={styles.infoRow}>
-                                    <View style={[styles.infoIconWrapper, { backgroundColor: '#e0e7ff' }]}>
-                                        <Ionicons name="location-outline" size={18} color="#6366f1" />
-                                    </View>
-                                    <View style={styles.infoContent}>
-                                        <Text style={styles.infoLabel}>Location</Text>
-                                        <Text style={styles.infoValue}>{profile.address}</Text>
-                                    </View>
-                                </View>
-                            ) : null}
-
-                            <View style={styles.infoRow}>
-                                <View style={[styles.infoIconWrapper, { backgroundColor: '#fce7f3' }]}>
-                                    <Ionicons name="calendar-outline" size={18} color="#ec4899" />
-                                </View>
-                                <View style={styles.infoContent}>
-                                    <Text style={styles.infoLabel}>Member Since</Text>
-                                    <Text style={styles.infoValue}>{formatDate(profile.createdAt)}</Text>
-                                </View>
-                            </View>
-                        </View>
                     </>
                 )}
             </ScrollView>

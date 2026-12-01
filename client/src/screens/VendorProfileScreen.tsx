@@ -16,6 +16,7 @@ import {
     FlatList,
     StatusBar,
     Linking,
+    Switch,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 // Cached, downscaled images (expo-image) with the same props as React Native Image
@@ -46,6 +47,9 @@ import TabSwipeHandler from '../components/TabSwipeHandler';
 import BrandHeader, { HeaderIconButton } from '../components/BrandHeader';
 import UsernameEditor from '../components/UsernameEditor';
 import { LISTING_CATEGORIES } from '../constants/listings';
+import { AboutCard, InfoTiles, InfoTile } from '../components/ProfileKit';
+import CommentsSheet from '../components/CommentsSheet';
+import { verifiedTile, hoursTile, categoryTile, areaOf } from '../utils/profileTiles';
 import { mainCategoryOf } from '../constants/categories';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import VendorVerificationModal from '../components/VendorVerificationModal';
@@ -148,10 +152,6 @@ export default function VendorProfileScreen({ navigation }: any) {
     // Comments Modal State
     const [commentsModalVisible, setCommentsModalVisible] = useState(false);
     const [activePostForComments, setActivePostForComments] = useState<any>(null);
-    const [comments, setComments] = useState<any[]>([]);
-    const [newCommentText, setNewCommentText] = useState('');
-    const [loadingComments, setLoadingComments] = useState(false);
-    const [submittingComment, setSubmittingComment] = useState(false);
 
     // Business Hours State
     const [businessHours, setBusinessHours] = useState<BusinessHours>(DEFAULT_BUSINESS_HOURS);
@@ -464,48 +464,14 @@ export default function VendorProfileScreen({ navigation }: any) {
         }
     }, [activeTab, fetchVendorPosts, fetchCatalogItems]);
 
-    const handleOpenComments = async (post: any) => {
+    const handleOpenComments = (post: any) => {
         setActivePostForComments(post);
         setCommentsModalVisible(true);
-        setLoadingComments(true);
-        try {
-            const response = await postAPI.getComments(post.id);
-            setComments(response.data.comments || []);
-        } catch (error) {
-            console.error('Fetch comments error:', error);
-        } finally {
-            setLoadingComments(false);
-        }
     };
 
-    const handleAddComment = async () => {
-        if (!newCommentText.trim() || !activePostForComments || !user) return;
-        setSubmittingComment(true);
-        try {
-            const response = await postAPI.addComment(activePostForComments.id, {
-                userId: user.uid,
-                userName: businessName || user.displayName || 'Vendor',
-                userAvatar: businessImage || '',
-                text: newCommentText.trim(),
-            });
-
-            setComments((prev) => [...prev, response.data.comment]);
-            setNewCommentText('');
-
-            // Increment comments count on local post
-            setPosts((prev) =>
-                prev.map((p) =>
-                    p.id === activePostForComments.id
-                        ? { ...p, commentsCount: (p.commentsCount || 0) + 1 }
-                        : p
-                )
-            );
-        } catch (error) {
-            console.error('Add comment error:', error);
-            Alert.alert('Error', 'Failed to post comment');
-        } finally {
-            setSubmittingComment(false);
-        }
+    // Keeps the post's comment count in step with the comments sheet
+    const handleCommentCount = (postId: string, delta: number) => {
+        setPosts((prev: any[]) => prev.map(p => p.id === postId ? { ...p, commentsCount: Math.max(0, (p.commentsCount || 0) + delta) } : p));
     };
 
     const handleDeletePost = async (postId: string) => {
@@ -827,6 +793,81 @@ export default function VendorProfileScreen({ navigation }: any) {
         );
     }
 
+    // Details as tiles inside the About section (instead of three stacked boxes)
+    const ownTiles: Array<InfoTile | null> = [
+        isAdmin ? verifiedTile(true, true) : {
+            key: 'verified',
+            icon: isVerified ? 'shield-checkmark' : badgeStatus === 'pending' ? 'time-outline' : badgeStatus === 'rejected' ? 'alert-circle-outline' : 'shield-outline',
+            label: 'Identity',
+            value: isVerified ? 'Verified' : badgeStatus === 'pending' ? 'Under review' : badgeStatus === 'rejected' ? 'Not approved' : 'Get verified',
+            tone: isVerified ? 'good' : badgeStatus === 'rejected' ? 'bad' : 'warn',
+            sheet: {
+                title: isVerified ? 'Your gold badge is active' : badgeStatus === 'pending' ? 'ID under review' : badgeStatus === 'rejected' ? 'ID not approved' : 'Get the verified badge',
+                body: isVerified
+                    ? 'Customers see the gold badge next to your name. It shows Pointer has checked your government ID.'
+                    : badgeStatus === 'pending'
+                    ? "We're checking your document, usually within 1–2 working days. We'll notify you."
+                    : badgeStatus === 'rejected'
+                    ? `${badgeReason ? `Reason: ${badgeReason}. ` : ''}Upload a clear photo of a valid ID to try again.`
+                    : 'Free. Upload your NIN, driver’s licence or passport to get the gold badge customers trust.',
+                actions: isVerified || badgeStatus === 'pending'
+                    ? [{ label: 'About the badge', icon: 'information-circle-outline', onPress: () => navigation.navigate('GetVerified') }]
+                    : [{ label: badgeStatus === 'rejected' ? 'Upload a new document' : 'Upload my ID', icon: 'cloud-upload-outline', primary: true, onPress: () => setVerificationModalVisible(true) }],
+            },
+        },
+        {
+            key: 'location',
+            icon: hasShopLocation ? (useLiveLocation ? 'navigate' : 'location') : 'alert-circle-outline',
+            label: 'Location',
+            value: !hasShopLocation ? 'Not on map' : useLiveLocation ? 'Live' : (areaOf(address) || 'On the map'),
+            tone: hasShopLocation ? 'neutral' : 'warn',
+            sheet: {
+                title: hasShopLocation ? 'Your shop is on the map' : "Customers can't find you on the map yet",
+                body: [
+                    address || null,
+                    hasShopLocation ? 'Moved? Stand at your shop and update the pin.' : 'Stand at your shop and tap the button below to place your pin.',
+                ].filter(Boolean).join('\n\n'),
+                content: (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACING.sm, padding: SPACING.md, borderRadius: 12, backgroundColor: colors.surfaceLight }}>
+                        <Ionicons name={useLiveLocation ? 'navigate' : 'location-outline'} size={18} color={useLiveLocation ? '#34C759' : colors.textSecondary} />
+                        <View style={{ flex: 1 }}>
+                            <Text style={{ fontSize: FONT_SIZES.sm, fontWeight: '700', color: colors.textPrimary }}>Share live location</Text>
+                            <Text style={{ fontSize: 12, color: colors.textSecondary, marginTop: 2 }}>
+                                {useLiveLocation ? 'Clients see your real-time GPS position' : 'Clients see your shop pin'}
+                            </Text>
+                        </View>
+                        {locationToggling ? (
+                            <ActivityIndicator size="small" color={colors.primary} />
+                        ) : (
+                            <Switch
+                                value={useLiveLocation}
+                                onValueChange={() => handleToggleLocation()}
+                                trackColor={{ false: colors.border, true: '#34C759' }}
+                                thumbColor="#FFFFFF"
+                                accessibilityLabel="Share live location"
+                            />
+                        )}
+                    </View>
+                ),
+                actions: [{
+                    label: hasShopLocation ? 'Update shop location' : 'Set my shop location here',
+                    icon: 'navigate-outline',
+                    primary: !hasShopLocation,
+                    onPress: handleSetShopLocation,
+                }],
+            },
+        },
+        { ...hoursTile(businessHours), sheet: { ...hoursTile(businessHours).sheet!, actions: [{ label: 'Edit hours', icon: 'create-outline', onPress: () => setIsEditing(true) }] } },
+        categoryTile(category) || {
+            key: 'category', icon: 'pricetag-outline', label: 'Category', value: 'Add one', tone: 'warn',
+            onPress: () => setIsEditing(true),
+        },
+        LISTING_CATEGORIES.includes(mainCategoryOf(category)) ? {
+            key: 'homes', icon: 'home-outline', label: 'Homes & Spaces', value: 'My listings', tone: 'neutral',
+            onPress: () => navigation.navigate('MyListings'),
+        } : null,
+    ];
+
     // --- VIEW MODE ---
     if (!isEditing) {
         return (
@@ -843,17 +884,6 @@ export default function VendorProfileScreen({ navigation }: any) {
                     {/* Banner */}
                     <View style={styles.bannerContainer}>
                         {renderBanner()}
-                        {/* Verification Badge Overlay */}
-                        {(isVerified || badgeStatus !== 'none') ? (
-                            <View style={[
-                                styles.verificationBadge,
-                                isVerified ? styles.statusApproved : badgeStatus === 'rejected' ? styles.statusRejected : styles.statusPending
-                            ]}>
-                                <Text style={styles.statusText}>
-                                    {isVerified ? 'VERIFIED' : badgeStatus === 'rejected' ? 'ID NOT APPROVED' : 'ID UNDER REVIEW'}
-                                </Text>
-                            </View>
-                        ) : null}
                     </View>
 
                     {/* Profile Header */}
@@ -866,16 +896,6 @@ export default function VendorProfileScreen({ navigation }: any) {
 
                         {/* Action Bar */}
                         <View style={styles.actionBar}>
-                            {LISTING_CATEGORIES.includes(mainCategoryOf(category)) ? (
-                                <TouchableOpacity
-                                    style={styles.actionButtonOutline}
-                                    onPress={() => navigation.navigate('MyListings')}
-                                    accessibilityRole="button"
-                                    accessibilityLabel="My property listings"
-                                >
-                                    <Ionicons name="home-outline" size={17} color={colors.textPrimary} />
-                                </TouchableOpacity>
-                            ) : null}
                             <TouchableOpacity
                                 style={styles.actionButtonOutline}
                                 onPress={() => shareVendorProfile({
@@ -913,177 +933,22 @@ export default function VendorProfileScreen({ navigation }: any) {
                             {username ? <Text style={{ color: colors.textSecondary, fontSize: 13, fontWeight: '600', marginTop: 1 }}>@{username}</Text> : null}
                             <CategoryLabel category={category} emptyText="Add a business category (tap Edit) so customers can find you on Discover" />
 
-                            {address ? (
-                                <Text style={styles.locationText}>📍 {address}</Text>
-                            ) : null}
                         </View>
 
-                        {/* Get Verified Card */}
-                        <TouchableOpacity
-                            style={{
-                                flexDirection: 'row',
-                                alignItems: 'center',
-                                borderColor: '#B28A45',
-                                borderWidth: 1.5,
-                                backgroundColor: isVerified ? '#B28A4515' : badgeStatus === 'pending' ? 'rgba(245, 158, 11, 0.12)' : badgeStatus === 'rejected' ? 'rgba(239, 68, 68, 0.08)' : '#B28A4510',
-                                borderRadius: BORDER_RADIUS.md,
-                                padding: SPACING.md,
-                                marginHorizontal: SPACING.md,
-                                marginTop: SPACING.sm,
-                                marginBottom: SPACING.xs,
-                            }}
-                            onPress={() => {
-                                if (!isVerified) {
-                                    setVerificationModalVisible(true);
-                                } else {
-                                    navigation.navigate('GetVerified');
-                                }
-                            }}
-                            activeOpacity={0.8}
+                        <AboutCard
+                            title="About"
+                            text={description}
+                            emptyText="Tell customers what you do, what makes you different and where you work. Tap the pencil to write it."
+                            onEdit={() => setIsEditing(true)}
                         >
-                            <View style={{
-                                width: 38,
-                                height: 38,
-                                borderRadius: 19,
-                                backgroundColor: '#B28A4525',
-                                justifyContent: 'center',
-                                alignItems: 'center',
-                                marginRight: 12,
-                            }}>
-                                <Ionicons
-                                    name={isVerified ? "checkmark-circle" : badgeStatus === 'pending' ? "time-outline" : badgeStatus === 'rejected' ? "alert-circle-outline" : "shield-outline"}
-                                    size={24}
-                                    color="#B28A45"
-                                />
-                            </View>
-                            <View style={{ flex: 1 }}>
-                                <Text style={{ fontSize: FONT_SIZES.md, fontWeight: 'bold', color: colors.textPrimary }}>
-                                    {isVerified ? 'Verified vendor ✓'
-                                        : badgeStatus === 'pending' ? 'ID under review'
-                                        : badgeStatus === 'rejected' ? 'ID not approved'
-                                        : 'Verify as a new vendor'}
-                                </Text>
-                                <Text style={{ fontSize: FONT_SIZES.xs, color: colors.textSecondary, marginTop: 2 }}>
-                                    {isVerified
-                                        ? 'Your gold verified badge is active'
-                                        : badgeStatus === 'pending'
-                                        ? "We're checking your document, usually within 1–2 working days. We'll notify you."
-                                        : badgeStatus === 'rejected'
-                                        ? `${badgeReason ? `Reason: ${badgeReason}. ` : ''}Tap to upload a new document.`
-                                        : 'Free. Upload your NIN, driver’s licence or passport to get the gold badge customers trust.'}
-                                </Text>
-                            </View>
-                            <Text style={{ fontSize: 20, color: '#B28A45', fontWeight: 'bold' }}>›</Text>
-                        </TouchableOpacity>
-
-                        {/* Shop location: without it the store can't appear on the map */}
-                        <View style={{
-                            backgroundColor: hasShopLocation ? colors.surfaceLight : 'rgba(178, 138, 69, 0.12)',
-                            marginHorizontal: SPACING.md,
-                            marginTop: SPACING.sm,
-                            padding: SPACING.md,
-                            borderRadius: BORDER_RADIUS.md,
-                            borderWidth: 1,
-                            borderColor: hasShopLocation ? colors.border : '#B28A45',
-                        }}>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                                <Ionicons name={hasShopLocation ? 'location' : 'alert-circle-outline'} size={18} color={hasShopLocation ? colors.primary : '#B28A45'} />
-                                <Text style={{ flex: 1, fontSize: FONT_SIZES.sm, fontWeight: '700', color: colors.textPrimary }}>
-                                    {hasShopLocation ? 'Your shop is on the map' : "Customers can't find you on the map yet"}
-                                </Text>
-                            </View>
-                            <Text style={{ fontSize: 12, color: colors.textSecondary, marginTop: 4 }}>
-                                {hasShopLocation
-                                    ? 'Moved? Stand at your shop and update the pin.'
-                                    : 'Stand at your shop and tap the button below to place your pin.'}
-                            </Text>
-                            <TouchableOpacity
-                                onPress={handleSetShopLocation}
-                                disabled={settingShopLocation}
-                                accessibilityRole="button"
-                                accessibilityLabel={hasShopLocation ? 'Update shop location' : 'Set my shop location here'}
-                                style={{
-                                    marginTop: SPACING.sm,
-                                    alignSelf: 'flex-start',
-                                    flexDirection: 'row',
-                                    alignItems: 'center',
-                                    gap: 6,
-                                    paddingVertical: 8,
-                                    paddingHorizontal: 14,
-                                    minHeight: 40,
-                                    borderRadius: BORDER_RADIUS.md,
-                                    backgroundColor: hasShopLocation ? colors.surface : '#B28A45',
-                                    borderWidth: hasShopLocation ? 1 : 0,
-                                    borderColor: colors.border,
-                                }}
-                            >
-                                {settingShopLocation ? (
-                                    <ActivityIndicator size="small" color={hasShopLocation ? colors.primary : '#FFFFFF'} />
-                                ) : (
-                                    <Ionicons name="navigate-outline" size={16} color={hasShopLocation ? colors.primary : '#FFFFFF'} />
-                                )}
-                                <Text style={{ fontSize: 13, fontWeight: '700', color: hasShopLocation ? colors.primary : '#FFFFFF' }}>
-                                    {hasShopLocation ? 'Update shop location' : 'Set my shop location here'}
-                                </Text>
-                            </TouchableOpacity>
-                        </View>
-
-                        {/* Location Toggle */}
-                        <View style={{
-                            flexDirection: 'row',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            backgroundColor: colors.surfaceLight,
-                            marginHorizontal: SPACING.md,
-                            marginTop: SPACING.sm,
-                            padding: SPACING.md,
-                            borderRadius: BORDER_RADIUS.md,
-                            borderWidth: 1,
-                            borderColor: colors.border,
-                        }}>
-                            <View style={{ flex: 1, marginRight: SPACING.sm }}>
-                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                                    <Ionicons name={useLiveLocation ? 'navigate' : 'location-outline'} size={18} color={useLiveLocation ? '#34C759' : colors.textSecondary} />
-                                    <Text style={{ fontSize: FONT_SIZES.sm, fontWeight: '700', color: colors.textPrimary }}>
-                                        {useLiveLocation ? 'Live Location Active' : 'Business Location'}
-                                    </Text>
-                                </View>
-                                <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 2 }}>
-                                    {useLiveLocation ? 'Clients see your real-time GPS position' : 'Clients see your registered business address'}
-                                </Text>
-                            </View>
-                            <TouchableOpacity
-                                onPress={handleToggleLocation}
-                                disabled={locationToggling}
-                                style={{
-                                    backgroundColor: useLiveLocation ? '#34C759' : colors.border,
-                                    width: 48,
-                                    height: 28,
-                                    borderRadius: 14,
-                                    justifyContent: 'center',
-                                    paddingHorizontal: 3,
-                                }}
-                            >
-                                {locationToggling ? (
-                                    <ActivityIndicator size="small" color="#fff" />
-                                ) : (
-                                    <View style={{
-                                        width: 22,
-                                        height: 22,
-                                        borderRadius: 11,
-                                        backgroundColor: '#fff',
-                                        alignSelf: useLiveLocation ? 'flex-end' : 'flex-start',
-                                    }} />
-                                )}
-                            </TouchableOpacity>
-                        </View>
+                            <InfoTiles embedded tiles={ownTiles} />
+                        </AboutCard>
 
                         {/* Tabs */}
                         <ProfileTabs
                             tabs={[
                                 { key: 'posts', label: 'Posts' },
                                 { key: 'catalog', label: 'Catalog' },
-                                { key: 'about', label: 'About us' },
                                 { key: 'services', label: 'Services' },
                                 { key: 'docs', label: 'Docs' },
                             ]}
@@ -1098,9 +963,6 @@ export default function VendorProfileScreen({ navigation }: any) {
 
                         {/* Content */}
                         <View style={styles.contentArea}>
-                            {activeTab === 'about' && (
-                                <Text style={styles.bodyText}>{description || 'No about us information provided yet.'}</Text>
-                            )}
                             {activeTab === 'services' && (
                                 <Text style={styles.bodyText}>{services || 'No services listed yet.'}</Text>
                             )}
@@ -1721,81 +1583,15 @@ export default function VendorProfileScreen({ navigation }: any) {
                     onClose={() => setPasswordModalVisible(false)}
                 />
 
-                {/* Comments Modal for Vendor / Admin */}
-                <Modal
+                {/* Comments (with replies) */}
+                <CommentsSheet
                     visible={commentsModalVisible}
-                    animationType="slide"
-                    transparent={true}
-                    onRequestClose={() => setCommentsModalVisible(false)}
-                >
-                    <View style={styles.modalOverlay}>
-                        <View style={styles.modalContent}>
-                            {/* Modal Header */}
-                            <View style={styles.modalHeader}>
-                                <Text style={styles.modalTitle}>Post Comments 💬</Text>
-                                <TouchableOpacity onPress={() => setCommentsModalVisible(false)}>
-                                    <Ionicons name="close" size={24} color={colors.textPrimary} />
-                                </TouchableOpacity>
-                            </View>
+                    post={activePostForComments}
+                    onClose={() => setCommentsModalVisible(false)}
+                    onCountChange={handleCommentCount}
+                    navigation={navigation}
+                />
 
-                            {/* Comments List */}
-                            {loadingComments ? (
-                                <View style={styles.commentsLoading}>
-                                    <ActivityIndicator size="small" color={colors.primary} />
-                                </View>
-                            ) : comments.length === 0 ? (
-                                <View style={styles.noCommentsContainer}>
-                                    <Text style={styles.noCommentsText}>No comments on this post yet.</Text>
-                                </View>
-                            ) : (
-                                <FlatList
-                                    data={comments}
-                                    keyExtractor={(item) => item.id}
-                                    style={styles.commentsList}
-                                    renderItem={({ item }) => (
-                                        <View style={styles.commentItem}>
-                                            <Image
-                                                source={{
-                                                    uri: item.userAvatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100',
-                                                }}
-                                                style={styles.commentAvatar}
-                                            />
-                                            <View style={styles.commentTextContainer}>
-                                                <Text style={styles.commentUserName}>{item.userName}</Text>
-                                                <Text style={styles.commentBody}>{item.text}</Text>
-                                            </View>
-                                        </View>
-                                    )}
-                                />
-                            )}
-
-                            {/* Comment Input */}
-                            <View style={styles.commentInputRow}>
-                                <TextInput
-                                    style={styles.commentTextInput}
-                                    placeholder="Write a reply or comment..."
-                                    placeholderTextColor={colors.textTertiary}
-                                    value={newCommentText}
-                                    onChangeText={setNewCommentText}
-                                />
-                                <TouchableOpacity
-                                    style={[
-                                        styles.sendCommentButton,
-                                        !newCommentText.trim() && { opacity: 0.5 },
-                                    ]}
-                                    onPress={handleAddComment}
-                                    disabled={!newCommentText.trim() || submittingComment}
-                                >
-                                    {submittingComment ? (
-                                        <ActivityIndicator size="small" color={colors.primary} />
-                                    ) : (
-                                        <Ionicons name="send" size={20} color={colors.primary} />
-                                    )}
-                                </TouchableOpacity>
-                            </View>
-                        </View>
-                    </View>
-                </Modal>
                 {/* Vendor KYC Verification Modal */}
                 <VendorVerificationModal
                     visible={verificationModalVisible}

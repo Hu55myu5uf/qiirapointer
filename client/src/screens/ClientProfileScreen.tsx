@@ -35,6 +35,8 @@ import BrandHeader from '../components/BrandHeader';
 import UsernameEditor from '../components/UsernameEditor';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import UpgradeToVendorModal from '../components/UpgradeToVendorModal';
+import { AboutCard, InfoTiles, InfoTile } from '../components/ProfileKit';
+import { verifiedTile } from '../utils/profileTiles';
 import { openChat } from '../navigation/openChat';
 
 export default function ClientProfileScreen() {
@@ -238,6 +240,36 @@ export default function ClientProfileScreen() {
         );
     }
 
+    // Account shortcuts as tiles (instead of large separate cards)
+    const accountTiles: InfoTile[] = [
+        isAdmin ? verifiedTile(true, true) : {
+            key: 'verified',
+            icon: isVerified ? 'shield-checkmark' : 'shield-outline',
+            label: 'Identity',
+            value: isVerified ? 'Verified' : 'Get verified',
+            tone: isVerified ? 'good' : 'neutral',
+            onPress: () => navigation.navigate('GetVerified'),
+        },
+        {
+            key: 'business',
+            icon: 'storefront-outline',
+            label: 'Business',
+            value: hasPendingConversion ? 'Under review' : 'Become a vendor',
+            tone: hasPendingConversion ? 'warn' : 'neutral',
+            sheet: {
+                title: hasPendingConversion ? 'Vendor upgrade pending' : 'Sell on Pointer',
+                body: hasPendingConversion
+                    ? 'Your merchant application is being reviewed by the Pointer team. We will notify you.'
+                    : 'Turn your account into a business: list products and services, post showcases and get found on Discover.',
+                actions: hasPendingConversion ? [] : [{ label: 'Upgrade to a vendor account', icon: 'storefront', primary: true, onPress: () => setUpgradeModalVisible(true) }],
+            },
+        },
+        {
+            key: 'communities', icon: 'people-outline', label: 'Communities', value: 'Browse', tone: 'neutral',
+            onPress: () => navigation.navigate('Explore', { screen: 'Communities', initial: false }),
+        },
+    ];
+
     return (
         <TabSwipeHandler currentTab="Profile" navigation={navigation}>
             <View style={styles.container}>
@@ -349,85 +381,9 @@ export default function ClientProfileScreen() {
                     )}
                 </View>
 
-                {/* Get Verified Section */}
-                <Text style={styles.sectionHeader}>Verification</Text>
-                <TouchableOpacity
-                    style={[
-                        styles.card,
-                        {
-                            flexDirection: 'row',
-                            alignItems: 'center',
-                            padding: 16,
-                            borderColor: '#B28A45',
-                            borderWidth: 1.5,
-                            backgroundColor: isVerified ? 'rgba(178, 138, 69, 0.15)' : 'rgba(178, 138, 69, 0.08)',
-                        }
-                    ]}
-                    onPress={() => navigation.navigate('GetVerified')}
-                    activeOpacity={0.8}
-                >
-                    <View style={{
-                        width: 44,
-                        height: 44,
-                        borderRadius: 22,
-                        backgroundColor: 'rgba(178, 138, 69, 0.2)',
-                        justifyContent: 'center',
-                        alignItems: 'center',
-                        marginRight: 12,
-                    }}>
-                        <Ionicons name="checkmark-circle" size={24} color="#B28A45" />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                        <Text style={[styles.settingTitle, { color: colors.textPrimary, fontWeight: 'bold' }]}>
-                            {isVerified ? 'Verified Account ✓' : 'Get Verified ✓'}
-                        </Text>
-                        <Text style={[styles.settingDescription, { color: colors.textSecondary }]}>
-                            {isVerified ? 'Your golden verified badge is active' : 'Get a free verified badge on your profile'}
-                        </Text>
-                    </View>
-                    <Text style={[styles.chevron, { color: '#B28A45', fontWeight: 'bold' }]}>›</Text>
-                </TouchableOpacity>
-
-                {/* Upgrade to Vendor / Become a Merchant */}
-                <Text style={styles.sectionHeader}>Business Account</Text>
-                <TouchableOpacity
-                    style={[
-                        styles.card,
-                        {
-                            flexDirection: 'row',
-                            alignItems: 'center',
-                            padding: 16,
-                            borderColor: '#B28A45',
-                            borderWidth: 1.5,
-                            backgroundColor: hasPendingConversion ? 'rgba(178, 138, 69, 0.18)' : 'rgba(178, 138, 69, 0.08)',
-                        }
-                    ]}
-                    onPress={() => setUpgradeModalVisible(true)}
-                    activeOpacity={0.8}
-                >
-                    <View style={{
-                        width: 44,
-                        height: 44,
-                        borderRadius: 22,
-                        backgroundColor: 'rgba(178, 138, 69, 0.2)',
-                        justifyContent: 'center',
-                        alignItems: 'center',
-                        marginRight: 12,
-                    }}>
-                        <Ionicons name="storefront" size={24} color="#B28A45" />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                        <Text style={[styles.settingTitle, { color: colors.textPrimary, fontWeight: 'bold' }]}>
-                            {hasPendingConversion ? 'Vendor Upgrade Pending ⏳' : 'Upgrade to Vendor Account 🏪'}
-                        </Text>
-                        <Text style={[styles.settingDescription, { color: colors.textSecondary }]}>
-                            {hasPendingConversion
-                                ? 'Your merchant application is under review by Pointer admin'
-                                : 'Start listing products, services, catalogs & receiving client orders'}
-                        </Text>
-                    </View>
-                    <Text style={[styles.chevron, { color: '#B28A45', fontWeight: 'bold' }]}>›</Text>
-                </TouchableOpacity>
+                <AboutCard title="Your account" style={{ marginHorizontal: 0, marginTop: SPACING.lg }}>
+                    <InfoTiles embedded tiles={accountTiles} />
+                </AboutCard>
 
                 {/* Account & Security Card */}
                 <Text style={styles.sectionHeader}>Account & Security</Text>
