@@ -17,7 +17,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 // Cached, downscaled images (expo-image) with the same props as React Native Image
 import { Image } from '../components/CachedImage';
 import { MentionSuggestions } from '../components/Mentions';
-import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTheme } from '../context/ThemeContext';
@@ -27,32 +26,16 @@ import { auth } from '../config/firebase';
 import { useAuthStore } from '../store/authStore';
 import { POPULAR_CATEGORIES } from '../constants/categories';
 import CategoryPickerModal from '../components/CategoryPickerModal';
-import VideoEditSheet, { VideoEdits } from '../components/VideoEditSheet';
-import { uploadVideo, videoFrame, imageFileAsDataUri, MAX_VIDEO_SECONDS } from '../utils/videoUpload';
+import { uploadVideo, imageFileAsDataUri, MAX_VIDEO_SECONDS } from '../utils/videoUpload';
+import { useMediaComposer } from '../hooks/useMediaComposer';
+import { PickedMedia, newMediaId } from '../utils/pickMedia';
+import { useUploadStore } from '../store/uploadStore';
 
 const CATEGORIES = POPULAR_CATEGORIES.filter(c => c !== 'All');
 
-const PRESET_PHOTOS = [
-    { label: '🍕 Food', url: 'https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?w=800' },
-    { label: '👗 Fashion', url: 'https://images.unsplash.com/photo-1490481651871-ab68de25d43d?w=800' },
-    { label: '💻 Tech', url: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800' },
-    { label: '✨ Beauty', url: 'https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=800' },
-    { label: '💐 Gifts', url: 'https://images.unsplash.com/photo-1561181286-d3fee7d55364?w=800' },
-    { label: '🚗 Auto', url: 'https://images.unsplash.com/photo-1492144534655-ae79c964c9d7?w=800' },
-];
-
-interface MediaItem {
-    uri: string;                 // images: data URI or https link; videos: the local file
-    type: 'image' | 'video';
-    id: string;
-    mime?: string | null;        // videos
-    size?: number | null;        // videos, bytes
-    duration?: number;           // videos, seconds
-    edits?: VideoEdits;          // videos: trim / cover / mute
-}
-
-const newId = () => `media_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-const NO_EDITS: VideoEdits = { start: 0, end: null, muted: false, coverTime: 0, coverUri: null };
+// Photos and videos as they come out of the editor (photos already cropped and compressed)
+type MediaItem = PickedMedia;
+const MAX_ITEMS = 10;
 
 export default function CreatePostScreen({ navigation }: any) {
     const { colors } = useTheme();
@@ -65,170 +48,44 @@ export default function CreatePostScreen({ navigation }: any) {
 
     const [postType, setPostType] = useState<'photos' | 'reels' | 'mixed'>('photos');
     const [mediaItems, setMediaItems] = useState<MediaItem[]>([]);
-    const [customUrlInput, setCustomUrlInput] = useState<string>('');
-    const [showUrlInput, setShowUrlInput] = useState<boolean>(false);
     const [caption, setCaption] = useState<string>('');
     const [price, setPrice] = useState<string>('');
     const [category, setCategory] = useState<string>('Food & Agriculture');
     const [showCategoryModal, setShowCategoryModal] = useState<boolean>(false);
     const [tags, setTags] = useState<string>('');
-    const [loading, setLoading] = useState<boolean>(false);
-    const [uploadStatus, setUploadStatus] = useState<string>('');
-    const [editingId, setEditingId] = useState<string | null>(null);
+    const [loading] = useState<boolean>(false);
+    const startUpload = useUploadStore(st => st.start);
+    // Pick (Android's own photo picker / camera) → crop, order, trim → back here for the caption
+    const media = useMediaComposer();
+    const kinds = postType === 'reels' ? 'videos' as const : postType === 'mixed' ? 'both' as const : 'images' as const;
 
-    /**
-     * Turn a picked asset into a media item. Photos are sent as data URIs (small); videos stay as
-     * local files and are uploaded directly to storage when the post is published.
-     */
-    const assetToMediaItem = async (asset: { uri: string; type?: string | null; base64?: string | null; mimeType?: string | null; fileSize?: number | null; duration?: number | null }): Promise<MediaItem | null> => {
-        const isVideo = asset.type === 'video' || Boolean(asset.mimeType?.startsWith('video/'));
-        if (isVideo) {
-            if (Platform.OS === 'web') {
-                Alert.alert('Use the app', 'Videos can be posted from the Pointer app on your phone.');
-                return null;
-            }
-            const item: MediaItem = {
-                uri: asset.uri,
-                type: 'video',
-                id: newId(),
-                mime: asset.mimeType,
-                size: asset.fileSize,
-                duration: asset.duration ? asset.duration / 1000 : undefined,
-                edits: { ...NO_EDITS },
-            };
-            // Default cover: the first frame (made in the background)
-            videoFrame(asset.uri, 0).then(frame => {
-                if (frame) setMediaItems(prev => prev.map(m => m.id === item.id ? { ...m, edits: { ...(m.edits || NO_EDITS), coverUri: m.edits?.coverUri || frame } } : m));
-            });
-            return item;
+    const handlePick = async (camera = false) => {
+        const room = MAX_ITEMS - mediaItems.length;
+        if (room <= 0) {
+            Alert.alert('Limit reached', `A post can have up to ${MAX_ITEMS} photos and videos.`);
+            return;
         }
-        let finalUri = '';
-        if (asset.base64) {
-            finalUri = asset.base64.startsWith('data:') ? asset.base64 : `data:${asset.mimeType || 'image/jpeg'};base64,${asset.base64}`;
-        } else if (asset.uri) {
-            finalUri = await convertBlobToBase64(asset.uri);
-        }
-        return finalUri ? { uri: finalUri, type: 'image', id: newId() } : null;
+        const res = await media.pick({ kinds, max: room, wantDataUri: true, camera, doneLabel: 'Next' });
+        if (res?.length) setMediaItems(prev => [...prev, ...res].slice(0, MAX_ITEMS));
     };
 
-    const addAssets = async (assets: any[]) => {
-        const items = (await Promise.all(assets.map(assetToMediaItem))).filter(Boolean) as MediaItem[];
-        if (items.length) setMediaItems(prev => [...prev, ...items].slice(0, 10));
-        // Open the editor straight away for a single new video
-        const videos = items.filter(i => i.type === 'video');
-        if (videos.length === 1) setEditingId(videos[0].id);
+    // Re-open the editor on everything chosen so far (re-crop, reorder, trim)
+    const handleEditAll = async () => {
+        if (!mediaItems.length) return;
+        const res = await media.edit(mediaItems, { kinds, max: MAX_ITEMS, wantDataUri: true, doneLabel: 'Done' });
+        if (res) setMediaItems(res);
     };
 
-    // Convert local/blob URIs to permanent base64 data URIs
-    const convertBlobToBase64 = async (uri: string): Promise<string> => {
-        try {
-            if (!uri) return '';
-            if (uri.startsWith('data:')) return uri;
-            if (Platform.OS === 'web' || uri.startsWith('blob:')) {
-                const response = await fetch(uri);
-                const blob = await response.blob();
-                return new Promise((resolve) => {
-                    const reader = new FileReader();
-                    reader.onloadend = () => {
-                        resolve(reader.result as string);
-                    };
-                    reader.onerror = () => {
-                        resolve(uri);
-                    };
-                    reader.readAsDataURL(blob);
-                });
-            }
-            return uri;
-        } catch (e) {
-            console.warn('Blob to base64 conversion note:', e);
-            return uri;
-        }
-    };
-
-    const handlePickImages = async () => {
-        try {
-            const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
-            if (!permissionResult.granted) {
-                Alert.alert('Permission Denied', 'Please allow access to your photos/videos to create a post.');
-                return;
-            }
-
-            const result = await ImagePicker.launchImageLibraryAsync({
-                mediaTypes: postType === 'reels' ? ['videos'] : postType === 'mixed' ? ['images', 'videos'] : ['images'],
-                allowsMultipleSelection: true,
-                selectionLimit: 10,
-                quality: 0.8,
-                base64: true,
-            });
-
-            if (!result.canceled && result.assets && result.assets.length > 0) {
-                await addAssets(result.assets);
-            }
-        } catch (error) {
-            console.error('Pick media error:', error);
-            Alert.alert('Error', 'Failed to pick media from device');
-        }
-    };
-
-    const handlePickSingleMedia = async (mediaType: 'images' | 'videos') => {
-        try {
-            const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
-            if (!permissionResult.granted) {
-                Alert.alert('Permission Denied', 'Please allow access to your media.');
-                return;
-            }
-
-            const result = await ImagePicker.launchImageLibraryAsync({
-                mediaTypes: [mediaType === 'videos' ? 'videos' : 'images'],
-                allowsMultipleSelection: true,
-                selectionLimit: 10,
-                quality: 0.8,
-                base64: true,
-            });
-
-            if (!result.canceled && result.assets && result.assets.length > 0) {
-                await addAssets(result.assets);
-            }
-        } catch (error) {
-            console.error('Pick media error:', error);
-        }
-    };
-
-    const handleSnapCamera = async () => {
-        try {
-            const permissionResult = await ImagePicker.requestCameraPermissionsAsync();
-            if (!permissionResult.granted) {
-                Alert.alert('Permission Denied', 'Camera permission is required to capture photos or video.');
-                return;
-            }
-
-            const isShowcase = postType === 'reels';
-            const result = await ImagePicker.launchCameraAsync({
-                mediaTypes: isShowcase ? ['videos'] : ['images', 'videos'],
-                videoMaxDuration: MAX_VIDEO_SECONDS,
-                quality: 0.8,
-                base64: true,
-            });
-
-            if (!result.canceled && result.assets && result.assets.length > 0) {
-                await addAssets([result.assets[0]]);
-            }
-        } catch (error) {
-            console.error('Camera capture error:', error);
-            Alert.alert('Error', 'Could not open camera.');
-        }
-    };
-
+    // Files app (e.g. a photo sent over WhatsApp and saved to Downloads)
     const handlePickDocument = async () => {
         try {
-            const result = await DocumentPicker.getDocumentAsync({
-                type: ['image/*', 'video/*'],
-                copyToCacheDirectory: true,
-            });
+            const result = await DocumentPicker.getDocumentAsync({ type: ['image/*', 'video/*'], copyToCacheDirectory: true });
             if (!result.canceled && result.assets && result.assets.length > 0) {
                 const asset = result.assets[0];
                 const isVideo = Boolean(asset.mimeType?.startsWith('video/')) || /\.(mp4|mov)$/i.test(asset.name);
-                await addAssets([{ uri: asset.uri, type: isVideo ? 'video' : 'image', mimeType: asset.mimeType, fileSize: asset.size }]);
+                const picked: PickedMedia = { id: newMediaId(), uri: asset.uri, type: isVideo ? 'video' : 'image', width: 0, height: 0, mime: asset.mimeType, size: asset.size };
+                const res = await media.edit([picked], { kinds, max: 1, wantDataUri: true, doneLabel: 'Add' });
+                if (res?.length) setMediaItems(prev => [...prev, ...res].slice(0, MAX_ITEMS));
             }
         } catch (e) {
             console.error('Document pick error:', e);
@@ -237,32 +94,6 @@ export default function CreatePostScreen({ navigation }: any) {
 
     const handleRemoveMedia = (id: string) => {
         setMediaItems(prev => prev.filter(item => item.id !== id));
-    };
-
-    const handleApplyCustomUrl = () => {
-        if (!customUrlInput.trim()) {
-            Alert.alert('Empty URL', 'Please enter an image or video URL.');
-            return;
-        }
-        const newItem: MediaItem = {
-            uri: customUrlInput.trim(),
-            type: customUrlInput.includes('video') ? 'video' : 'image',
-            id: `media_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
-        };
-        setMediaItems(prev => [...prev, newItem]);
-        setCustomUrlInput('');
-        setShowUrlInput(false);
-    };
-
-    const handleAddPreset = (url: string) => {
-        // Check if already added
-        if (mediaItems.some(m => m.uri === url)) return;
-        const newItem: MediaItem = {
-            uri: url,
-            type: 'image',
-            id: `media_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
-        };
-        setMediaItems(prev => [...prev, newItem]);
     };
 
     // Calculate clean parsed price number
@@ -287,80 +118,72 @@ export default function CreatePostScreen({ navigation }: any) {
             return;
         }
 
-        setLoading(true);
-        try {
-            const formattedTags = tags
-                .split(',')
-                .map((t) => t.trim().replace(/^#/, ''))
-                .filter(Boolean);
+        const formattedTags = tags
+            .split(',')
+            .map((t) => t.trim().replace(/^#/, ''))
+            .filter(Boolean);
 
-            // Determine the post type based on content
-            const hasVideo = mediaItems.some(m => m.type === 'video');
-            const hasImage = mediaItems.some(m => m.type === 'image');
-            const resolvedType = (hasVideo && !hasImage) ? 'reel' : 'post';
+        // Determine the post type based on content
+        const hasVideo = mediaItems.some(m => m.type === 'video');
+        const hasImage = mediaItems.some(m => m.type === 'image');
+        const resolvedType = (hasVideo && !hasImage) ? 'reel' : 'post';
 
-            // Clips must fit the length limit (the editor shows how to trim)
-            const longVideo = mediaItems.find(m => m.type === 'video' && m.duration && (((m.edits?.end ?? m.duration) - (m.edits?.start ?? 0)) > MAX_VIDEO_SECONDS + 0.5));
-            if (longVideo) {
-                setLoading(false);
-                Alert.alert('Video too long', `Showcase videos can be up to ${MAX_VIDEO_SECONDS} seconds. Trim it in the editor.`, [
-                    { text: 'Trim now', onPress: () => setEditingId(longVideo.id) },
-                ]);
-                return;
-            }
+        // Clips must fit the length limit (the editor shows how to trim)
+        const longVideo = mediaItems.find(m => m.type === 'video' && m.duration && (((m.edits?.end ?? m.duration) - (m.edits?.start ?? 0)) > MAX_VIDEO_SECONDS + 0.5));
+        if (longVideo) {
+            Alert.alert('Video too long', `Showcase videos can be up to ${MAX_VIDEO_SECONDS} seconds. Trim it in the editor.`, [
+                { text: 'Trim now', onPress: handleEditAll },
+            ]);
+            return;
+        }
 
-            // Upload each video file straight to storage (with progress), keep photos as they are
-            const videos = mediaItems.filter(m => m.type === 'video');
+        const items = [...mediaItems];
+        const postCaption = caption.trim() || 'New product arrival';
+        const postPrice = parsedPriceNumber;
+        const postCategory = category;
+        const firstVideo = items.find(m => m.type === 'video');
+        const thumb = firstVideo?.edits?.coverUri || items[0]?.uri;
+
+        startUpload(resolvedType === 'reel' ? 'Posting your showcase' : 'Posting', async (report) => {
+            // Upload each video straight to storage (with progress); photos go inline
+            const videos = items.filter(m => m.type === 'video');
             const allUrls: string[] = [];
             let videoNo = 0;
-            for (const m of mediaItems) {
-                if (m.type !== 'video') { allUrls.push(m.uri); continue; }
+            for (const m of items) {
+                if (m.type !== 'video') { allUrls.push(m.dataUri || m.uri); continue; }
                 videoNo += 1;
                 const label = videos.length > 1 ? `Uploading video ${videoNo} of ${videos.length}` : 'Uploading video';
-                setUploadStatus(`${label}…`);
                 const ref = await uploadVideo(m.uri, {
                     mime: m.mime,
                     size: m.size,
-                    onProgress: (p) => setUploadStatus(`${label} · ${Math.round(p * 100)}%`),
+                    onProgress: (p) => report(((videoNo - 1) + p) / Math.max(1, videos.length) * 0.9, label),
                 });
                 allUrls.push(ref);
             }
-            setUploadStatus('Publishing…');
+            report(0.95, 'Publishing');
 
             // Edits and cover of the first video
-            const firstVideo = videos[0];
             const edits = firstVideo?.edits;
             const thumbnailData = edits?.coverUri ? await imageFileAsDataUri(edits.coverUri).catch(() => undefined) : undefined;
 
             await postAPI.createPost({
                 vendorId,
                 type: resolvedType,
-                caption: caption.trim() || 'New product arrival',
+                caption: postCaption,
                 mediaUrl: allUrls[0],
                 mediaUrls: allUrls,
-                price: parsedPriceNumber,
+                price: postPrice,
                 currency: 'NGN',
-                category,
+                category: postCategory,
                 tags: formattedTags,
                 ...(firstVideo ? {
                     videoOptions: { muted: Boolean(edits?.muted), start: edits?.start || 0, end: edits?.end ?? null },
                     ...(thumbnailData ? { thumbnailData } : {}),
                 } : { thumbnailUrl: allUrls[0] }),
             });
+        }, thumb, 'Posted');
 
-            Alert.alert(
-                'Success 🎉',
-                `Your post with ${allUrls.length} media item${allUrls.length > 1 ? 's' : ''} has been published!`,
-                [{ text: 'OK', onPress: () => navigation.goBack() }]
-            );
-        } catch (error: any) {
-            console.error('Create post error:', error);
-            const msg = error.response?.data?.error || error.response?.data?.message || error.message || 'Failed to publish post';
-            Alert.alert('Could not publish', msg);
-        } finally {
-            setLoading(false);
-            setUploadStatus('');
-        }
+        navigation.goBack();
     };
 
     const renderMediaItem = ({ item, index }: { item: MediaItem; index: number }) => (
@@ -370,7 +193,9 @@ export default function CreatePostScreen({ navigation }: any) {
                     ? <Image source={{ uri: item.edits.coverUri }} style={styles.mediaItemImage} resizeMode="cover" />
                     : <View style={[styles.mediaItemImage, { backgroundColor: '#000', alignItems: 'center', justifyContent: 'center' }]}><ActivityIndicator color="#fff" /></View>
             ) : (
-                <Image source={{ uri: item.uri }} style={styles.mediaItemImage} resizeMode="cover" />
+                <TouchableOpacity onPress={handleEditAll} accessibilityRole="button" accessibilityLabel="Crop or reorder">
+                    <Image source={{ uri: item.uri }} style={styles.mediaItemImage} resizeMode="cover" />
+                </TouchableOpacity>
             )}
             {/* Index badge */}
             <View style={styles.mediaItemIndex}>
@@ -380,7 +205,7 @@ export default function CreatePostScreen({ navigation }: any) {
             {item.type === 'video' && (
                 <TouchableOpacity
                     style={[styles.mediaItemTypeBadge, { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, width: undefined }]}
-                    onPress={() => setEditingId(item.id)}
+                    onPress={handleEditAll}
                     accessibilityRole="button"
                     accessibilityLabel="Edit video"
                 >
@@ -395,36 +220,12 @@ export default function CreatePostScreen({ navigation }: any) {
         </View>
     );
 
-    const editingItem = mediaItems.find(m => m.id === editingId && m.type === 'video');
-
     return (
         <KeyboardAvoidingView
             style={styles.container}
             behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
-            {editingItem ? (
-                <VideoEditSheet
-                    key={editingItem.id}
-                    visible
-                    uri={editingItem.uri}
-                    durationSeconds={editingItem.duration || 0}
-                    initial={editingItem.edits || NO_EDITS}
-                    onCancel={() => setEditingId(null)}
-                    onDone={(edits) => {
-                        setMediaItems(prev => prev.map(m => m.id === editingItem.id ? { ...m, edits } : m));
-                        setEditingId(null);
-                    }}
-                />
-            ) : null}
-            {uploadStatus ? (
-                <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, zIndex: 50, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center', padding: SPACING.lg }}>
-                    <View style={{ backgroundColor: colors.surface, borderRadius: BORDER_RADIUS.md, padding: SPACING.lg, alignItems: 'center', gap: SPACING.sm, minWidth: 220 }}>
-                        <ActivityIndicator color={colors.primary} />
-                        <Text style={{ color: colors.textPrimary, fontWeight: '600' }}>{uploadStatus}</Text>
-                        <Text style={{ color: colors.textSecondary, fontSize: 12 }}>Keep the app open until it finishes.</Text>
-                    </View>
-                </View>
-            ) : null}
+            {media.editor}
             {/* Header */}
             <View style={styles.header}>
                 <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
@@ -515,9 +316,16 @@ export default function CreatePostScreen({ navigation }: any) {
                         />
                     )}
 
+                    {mediaItems.length > 0 ? (
+                        <TouchableOpacity style={styles.quickMediaButton} onPress={handleEditAll} accessibilityRole="button">
+                            <Ionicons name="crop-outline" size={16} color={colors.primary} />
+                            <Text style={styles.quickMediaButtonText}>Crop, reorder or trim</Text>
+                        </TouchableOpacity>
+                    ) : null}
+
                     {/* Add Media Buttons: Gallery & Camera */}
                     <View style={styles.addMediaRow}>
-                        <TouchableOpacity style={[styles.addMediaButton, { flex: 1 }]} onPress={handlePickImages}>
+                        <TouchableOpacity style={[styles.addMediaButton, { flex: 1 }]} onPress={() => handlePick(false)}>
                             <View style={styles.addMediaIconContainer}>
                                 <Ionicons name="images-outline" size={26} color={colors.primary} />
                             </View>
@@ -525,16 +333,16 @@ export default function CreatePostScreen({ navigation }: any) {
                                 {postType === 'reels' ? 'Gallery Video' : 'Gallery'}
                             </Text>
                             <Text style={styles.addMediaButtonSubtitle}>
-                                Choose from library
+                                Choose up to {MAX_ITEMS - mediaItems.length}
                             </Text>
                         </TouchableOpacity>
 
-                        <TouchableOpacity style={[styles.addMediaButton, { flex: 1 }]} onPress={handleSnapCamera}>
+                        <TouchableOpacity style={[styles.addMediaButton, { flex: 1 }]} onPress={() => handlePick(true)}>
                             <View style={[styles.addMediaIconContainer, { backgroundColor: '#3B82F6' + '20' }]}>
                                 <Ionicons name="camera-outline" size={26} color="#3B82F6" />
                             </View>
                             <Text style={styles.addMediaButtonTitle}>
-                                {postType === 'reels' ? 'Record Video' : 'Camera Snap'}
+                                {postType === 'reels' ? 'Record Video' : 'Camera'}
                             </Text>
                             <Text style={styles.addMediaButtonSubtitle}>
                                 Take with camera
@@ -542,72 +350,10 @@ export default function CreatePostScreen({ navigation }: any) {
                         </TouchableOpacity>
                     </View>
 
-                    {/* Document / File & URL Options */}
-                    <View style={{ flexDirection: 'row', gap: SPACING.sm, marginTop: SPACING.xs }}>
-                        <TouchableOpacity
-                            style={[styles.quickMediaButton, { flex: 1 }]}
-                            onPress={handlePickDocument}
-                        >
-                            <Ionicons name="document-attach-outline" size={16} color={colors.primary} />
-                            <Text style={styles.quickMediaButtonText}>Browse Files</Text>
-                        </TouchableOpacity>
-
-                        <TouchableOpacity
-                            style={[styles.quickMediaButton, { flex: 1 }]}
-                            onPress={() => setShowUrlInput(!showUrlInput)}
-                        >
-                            <Ionicons name="link-outline" size={16} color={colors.primary} />
-                            <Text style={styles.quickMediaButtonText}>
-                                {showUrlInput ? 'Hide URL' : 'Image URL'}
-                            </Text>
-                        </TouchableOpacity>
-                    </View>
-
-                    {/* Direct URL Input */}
-                    {showUrlInput && (
-                        <View style={styles.urlInputBox}>
-                            <TextInput
-                                style={styles.urlInputField}
-                                placeholder="Paste direct image URL (https://...)"
-                                placeholderTextColor={colors.textTertiary}
-                                value={customUrlInput}
-                                onChangeText={setCustomUrlInput}
-                                autoCapitalize="none"
-                            />
-                            <TouchableOpacity style={styles.urlApplyButton} onPress={handleApplyCustomUrl}>
-                                <Text style={styles.urlApplyButtonText}>Add</Text>
-                            </TouchableOpacity>
-                        </View>
-                    )}
-
-                    {/* Quick Preset Badges */}
-                    <View style={styles.presetsWrapper}>
-                        <Text style={styles.presetsLabel}>Or pick sample photos:</Text>
-                        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.presetsScroll}>
-                            {PRESET_PHOTOS.map((p, idx) => {
-                                const isAdded = mediaItems.some(m => m.uri === p.url);
-                                return (
-                                    <TouchableOpacity
-                                        key={idx}
-                                        style={[
-                                            styles.presetChip,
-                                            isAdded && styles.presetChipActive,
-                                        ]}
-                                        onPress={() => handleAddPreset(p.url)}
-                                    >
-                                        <Text
-                                            style={[
-                                                styles.presetChipText,
-                                                isAdded && styles.presetChipTextActive,
-                                            ]}
-                                        >
-                                            {isAdded ? `✓ ${p.label}` : p.label}
-                                        </Text>
-                                    </TouchableOpacity>
-                                );
-                            })}
-                        </ScrollView>
-                    </View>
+                    <TouchableOpacity style={[styles.quickMediaButton, { marginTop: SPACING.xs }]} onPress={handlePickDocument}>
+                        <Ionicons name="document-attach-outline" size={16} color={colors.primary} />
+                        <Text style={styles.quickMediaButtonText}>Browse files</Text>
+                    </TouchableOpacity>
                 </View>
 
                 {/* Caption Input */}

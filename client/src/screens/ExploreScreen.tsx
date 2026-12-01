@@ -23,7 +23,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from '../components/CachedImage';
 import { FlashList } from '@shopify/flash-list';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import * as ImagePicker from 'expo-image-picker';
 import { useTheme } from '../context/ThemeContext';
 import { SPACING, FONT_SIZES, BORDER_RADIUS, SHADOWS } from '../constants/theme';
 import { PLACEHOLDER_AVATARS } from '../assets';
@@ -31,6 +30,8 @@ import { POPULAR_CATEGORIES, subCategoryOf, mainCategoryOf } from '../constants/
 import CategoryPickerModal from '../components/CategoryPickerModal';
 import { postAPI, moderationAPI } from '../services/api';
 import CommentsSheet from '../components/CommentsSheet';
+import { useUploadStore } from '../store/uploadStore';
+import { useMediaComposer } from '../hooks/useMediaComposer';
 import { sharePost, shareVendorProfile } from '../services/shareService';
 import VerificationBadge, { VerificationBadgeInline } from '../components/VerificationBadge';
 import CartButton from '../components/CartButton';
@@ -306,66 +307,28 @@ export default function ExploreScreen({ navigation, route }: any) {
         }, [fetchPosts])
     );
 
+    // A post finished uploading in the background: show it
+    const uploadsDone = useUploadStore(st => st.completed);
+    useEffect(() => { if (uploadsDone) handleRefresh(); }, [uploadsDone]);
+
     const handleRefresh = () => {
         setRefreshing(true);
         fetchPosts();
     };
 
+    // Community post photo: same pick → crop flow as everywhere else
+    const composer = useMediaComposer();
+    const pickClientPhoto = async (camera: boolean) => {
+        const res = await composer.pick({ kinds: 'images', max: 1, wantDataUri: true, camera, doneLabel: 'Done' });
+        if (res?.[0]) setClientPostImage(res[0].dataUri || res[0].uri);
+    };
     const handlePickClientImage = () => {
         Alert.alert(
             'Add Photo to Post',
             'Choose an option:',
             [
-                {
-                    text: 'Snap with Camera',
-                    onPress: async () => {
-                        try {
-                            const { status } = await ImagePicker.requestCameraPermissionsAsync();
-                            if (status !== 'granted') {
-                                Alert.alert('Permission Required', 'Camera permission is required.');
-                                return;
-                            }
-                            const res = await ImagePicker.launchCameraAsync({
-                                mediaTypes: ['images'],
-                                allowsEditing: true,
-                                quality: 0.8,
-                                base64: true,
-                            });
-                            if (!res.canceled && res.assets && res.assets[0]) {
-                                const asset = res.assets[0];
-                                const uri = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
-                                setClientPostImage(uri);
-                            }
-                        } catch (e) {
-                            console.error('Camera error:', e);
-                        }
-                    },
-                },
-                {
-                    text: 'Choose from Gallery',
-                    onPress: async () => {
-                        try {
-                            const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-                            if (status !== 'granted') {
-                                Alert.alert('Permission Required', 'Gallery permission is required.');
-                                return;
-                            }
-                            const res = await ImagePicker.launchImageLibraryAsync({
-                                mediaTypes: ['images'],
-                                allowsEditing: true,
-                                quality: 0.8,
-                                base64: true,
-                            });
-                            if (!res.canceled && res.assets && res.assets[0]) {
-                                const asset = res.assets[0];
-                                const uri = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
-                                setClientPostImage(uri);
-                            }
-                        } catch (e) {
-                            console.error('Gallery error:', e);
-                        }
-                    },
-                },
+                { text: 'Snap with Camera', onPress: () => pickClientPhoto(true) },
+                { text: 'Choose from Gallery', onPress: () => pickClientPhoto(false) },
                 { text: 'Cancel', style: 'cancel' },
             ]
         );
@@ -1313,6 +1276,8 @@ export default function ExploreScreen({ navigation, route }: any) {
                     targetTitle={reportModalData.targetTitle}
                 />
             )}
+            {/* Photo editor (opens above the post sheet) */}
+            {composer.editor}
         </View>
         </TabSwipeHandler>
     );

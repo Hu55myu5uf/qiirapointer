@@ -22,7 +22,6 @@ import { useAuthStore } from '../store/authStore';
 import { SPACING, FONT_SIZES, BORDER_RADIUS, SHADOWS, CONTENT_MAX_WIDTH } from '../constants/theme';
 import { auth } from '../config/firebase';
 import { updateProfile } from 'firebase/auth';
-import * as ImagePicker from 'expo-image-picker';
 import { PLACEHOLDER_AVATARS } from '../assets';
 import { useTheme } from '../context/ThemeContext';
 import ChangePasswordModal from '../components/ChangePasswordModal';
@@ -37,6 +36,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import UpgradeToVendorModal from '../components/UpgradeToVendorModal';
 import { AboutCard, InfoTiles, InfoTile } from '../components/ProfileKit';
 import { verifiedTile } from '../utils/profileTiles';
+import { useMediaComposer } from '../hooks/useMediaComposer';
 import { openChat } from '../navigation/openChat';
 
 export default function ClientProfileScreen() {
@@ -116,61 +116,9 @@ export default function ClientProfileScreen() {
         }
     };
 
-    const handlePickImage = async () => {
-        Alert.alert(
-            'Profile Photo',
-            'Choose image source:',
-            [
-                {
-                    text: 'Snap with Camera',
-                    onPress: async () => {
-                        try {
-                            const { status } = await ImagePicker.requestCameraPermissionsAsync();
-                            if (status !== 'granted') {
-                                Alert.alert('Permission Required', 'Camera permission is required.');
-                                return;
-                            }
-                            const res = await ImagePicker.launchCameraAsync({
-                                mediaTypes: ['images'],
-                                allowsEditing: true,
-                                aspect: [1, 1],
-                                quality: 0.8,
-                            });
-                            if (!res.canceled && res.assets[0]) {
-                                setProfileImage(res.assets[0].uri);
-                            }
-                        } catch (e) {
-                            console.error('Camera photo error:', e);
-                        }
-                    },
-                },
-                {
-                    text: 'Choose from Gallery',
-                    onPress: async () => {
-                        try {
-                            const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
-                            if (!permissionResult.granted) {
-                                Alert.alert('Permission Required', 'Please grant permission to access your photos');
-                                return;
-                            }
-                            const result = await ImagePicker.launchImageLibraryAsync({
-                                mediaTypes: ['images'],
-                                allowsEditing: true,
-                                aspect: [1, 1],
-                                quality: 0.8,
-                            });
-                            if (!result.canceled && result.assets[0]) {
-                                setProfileImage(result.assets[0].uri);
-                            }
-                        } catch (e) {
-                            console.error('Gallery error:', e);
-                        }
-                    },
-                },
-                { text: 'Cancel', style: 'cancel' },
-            ]
-        );
-    };
+    // Profile photo: system photo picker / camera → square crop
+    const composer = useMediaComposer();
+    const handlePickImage = () => composer.choosePhoto('Profile Photo', 1, uri => setProfileImage(uri));
 
     const handleSave = async () => {
         if (!user) return;
@@ -490,6 +438,7 @@ export default function ClientProfileScreen() {
                     setHasPendingConversion(true);
                 }}
             />
+            {composer.editor}
         </View>
         </TabSwipeHandler>
     );

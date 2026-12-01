@@ -28,7 +28,6 @@ import { shareVendorProfile, sharePost } from '../services/shareService';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { auth, storage } from '../config/firebase';
 import { updateProfile } from 'firebase/auth';
-import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import { BUSINESS_CATEGORIES } from '../constants/categories';
 import CategoryPickerModal from '../components/CategoryPickerModal';
@@ -49,6 +48,7 @@ import UsernameEditor from '../components/UsernameEditor';
 import { LISTING_CATEGORIES } from '../constants/listings';
 import { AboutCard, InfoTiles, InfoTile } from '../components/ProfileKit';
 import CommentsSheet from '../components/CommentsSheet';
+import { useUploadStore } from '../store/uploadStore';
 import { verifiedTile, hoursTile, categoryTile, areaOf } from '../utils/profileTiles';
 import { mainCategoryOf } from '../constants/categories';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -61,6 +61,7 @@ const ADVERTS_ENABLED = false;
 import AddCatalogItemModal from '../components/AddCatalogItemModal';
 import { openChat } from '../navigation/openChat';
 import CategoryLabel from '../components/CategoryLabel';
+import { useMediaComposer } from '../hooks/useMediaComposer';
 import ProfileTabs from '../components/ProfileTabs';
 
 // Enable Debug Logs for Firebase
@@ -424,6 +425,10 @@ export default function VendorProfileScreen({ navigation }: any) {
         }
     }, [user]);
 
+    // A post finished uploading in the background: show it
+    const uploadsDone = useUploadStore(st => st.completed);
+    useEffect(() => { if (uploadsDone) fetchVendorPosts(); }, [uploadsDone]);
+
     const fetchCatalogItems = useCallback(async () => {
         if (!user) return;
         setCatalogLoading(true);
@@ -499,117 +504,11 @@ export default function VendorProfileScreen({ navigation }: any) {
         );
     };
 
-    const handlePickImage = async () => {
-        Alert.alert(
-            'Profile Photo',
-            'Choose image source:',
-            [
-                {
-                    text: 'Snap with Camera',
-                    onPress: async () => {
-                        try {
-                            const { status } = await ImagePicker.requestCameraPermissionsAsync();
-                            if (status !== 'granted') {
-                                Alert.alert('Permission Required', 'Camera permission is required.');
-                                return;
-                            }
-                            const res = await ImagePicker.launchCameraAsync({
-                                mediaTypes: ['images'],
-                                allowsEditing: true,
-                                aspect: [1, 1],
-                                quality: 0.8,
-                            });
-                            if (!res.canceled && res.assets[0]) {
-                                setBusinessImage(res.assets[0].uri);
-                            }
-                        } catch (e) {
-                            console.error('Camera photo error:', e);
-                        }
-                    },
-                },
-                {
-                    text: 'Choose from Gallery',
-                    onPress: async () => {
-                        try {
-                            const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
-                            if (!permissionResult.granted) {
-                                Alert.alert('Permission Required', 'Please grant permission to access your photos');
-                                return;
-                            }
-                            const result = await ImagePicker.launchImageLibraryAsync({
-                                mediaTypes: ['images'],
-                                allowsEditing: true,
-                                aspect: [1, 1],
-                                quality: 0.8,
-                            });
-                            if (!result.canceled && result.assets[0]) {
-                                setBusinessImage(result.assets[0].uri);
-                            }
-                        } catch (e) {
-                            console.error('Gallery image error:', e);
-                        }
-                    },
-                },
-                { text: 'Cancel', style: 'cancel' },
-            ]
-        );
-    };
+    // Profile photo and banner: system photo picker / camera → crop to shape
+    const composer = useMediaComposer();
+    const handlePickImage = () => composer.choosePhoto('Profile Photo', 1, uri => setBusinessImage(uri));
 
-    const handlePickBanner = async () => {
-        Alert.alert(
-            'Banner Image',
-            'Choose banner source:',
-            [
-                {
-                    text: 'Snap with Camera',
-                    onPress: async () => {
-                        try {
-                            const { status } = await ImagePicker.requestCameraPermissionsAsync();
-                            if (status !== 'granted') {
-                                Alert.alert('Permission Required', 'Camera permission is required.');
-                                return;
-                            }
-                            const res = await ImagePicker.launchCameraAsync({
-                                mediaTypes: ['images'],
-                                allowsEditing: true,
-                                aspect: [3, 1],
-                                quality: 0.8,
-                            });
-                            if (!res.canceled && res.assets[0]) {
-                                setBannerImage(res.assets[0].uri);
-                            }
-                        } catch (e) {
-                            console.error('Camera banner error:', e);
-                        }
-                    },
-                },
-                {
-                    text: 'Choose from Gallery',
-                    onPress: async () => {
-                        try {
-                            const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
-                            if (!permissionResult.granted) {
-                                Alert.alert('Permission Required', 'Please grant permission to access your photos');
-                                return;
-                            }
-                            const result = await ImagePicker.launchImageLibraryAsync({
-                                mediaTypes: ['images'],
-                                allowsEditing: true,
-                                aspect: [3, 1],
-                                quality: 0.8,
-                            });
-                            if (!result.canceled && result.assets[0]) {
-                                setBannerImage(result.assets[0].uri);
-                            }
-                        } catch (e) {
-                            console.error('Gallery banner error:', e);
-                        }
-                    },
-                },
-                { text: 'Cancel', style: 'cancel' },
-            ]
-        );
-    };
+    const handlePickBanner = () => composer.choosePhoto('Banner Image', 3, uri => setBannerImage(uri));
 
     const handlePickDocument = async () => {
         try {
@@ -1843,6 +1742,7 @@ export default function VendorProfileScreen({ navigation }: any) {
                 subtitle="Select your industry or specialized trade"
                 allowSubcategories={true}
             />
+            {composer.editor}
         </KeyboardAvoidingView>
     );
 }

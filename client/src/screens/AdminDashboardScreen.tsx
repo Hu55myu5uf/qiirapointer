@@ -388,11 +388,6 @@ export default function AdminDashboardScreen({ navigation }: any) {
                     text: 'Choose from Gallery',
                     onPress: async () => {
                         try {
-                            const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
-                            if (!permissionResult.granted) {
-                                Alert.alert('Permission Required', 'Please grant permission to access your photos');
-                                return;
-                            }
                             const result = await ImagePicker.launchImageLibraryAsync({
                                 mediaTypes: ['images'],
                                 allowsEditing: true,

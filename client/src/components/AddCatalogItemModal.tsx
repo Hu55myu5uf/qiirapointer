@@ -16,10 +16,10 @@ import {
 // Cached, downscaled images (expo-image) with the same props as React Native Image
 import { Image } from './CachedImage';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import * as ImagePicker from 'expo-image-picker';
 import { useTheme } from '../context/ThemeContext';
 import { SPACING, FONT_SIZES, BORDER_RADIUS } from '../constants/theme';
 import { vendorAPI } from '../services/api';
+import { useMediaComposer } from '../hooks/useMediaComposer';
 import { uploadImageViaBackend } from '../utils/backendUpload';
 
 interface AddCatalogItemModalProps {
@@ -56,21 +56,9 @@ export default function AddCatalogItemModal({
     const [inStock, setInStock] = useState(true);
     const [submitting, setSubmitting] = useState(false);
 
-    const handlePickImage = async () => {
-        try {
-            const res = await ImagePicker.launchImageLibraryAsync({
-                mediaTypes: ['images'],
-                allowsEditing: true,
-                aspect: [1, 1],
-                quality: 0.8,
-            });
-            if (!res.canceled && res.assets[0]) {
-                setImageUri(res.assets[0].uri);
-            }
-        } catch (e: any) {
-            Alert.alert('Error', e.message);
-        }
-    };
+    // Item photo: system photo picker / camera → square crop
+    const composer = useMediaComposer();
+    const handlePickImage = () => composer.choosePhoto('Item photo', 1, uri => setImageUri(uri));
 
     const handleSubmit = async () => {
         if (!name.trim()) {
@@ -259,6 +247,7 @@ export default function AddCatalogItemModal({
                         </TouchableOpacity>
                     </ScrollView>
                 </View>
+            {composer.editor}
             </KeyboardAvoidingView>
         </Modal>
     );

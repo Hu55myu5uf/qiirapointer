@@ -113,12 +113,6 @@ export default function MediaAttachmentModal({
     const handleGallery = async () => {
         try {
             onClose();
-            const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-            if (status !== 'granted') {
-                Alert.alert('Permission Denied', 'Gallery access is required.');
-                return;
-            }
-
             const result = await ImagePicker.launchImageLibraryAsync({
                 mediaTypes: allowVideo ? ['images', 'videos'] : ['images'],
                 allowsEditing,

@@ -16,13 +16,13 @@ import {
 import { FlashList } from '@shopify/flash-list';
 import { useFocusEffect } from '@react-navigation/native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import * as ImagePicker from 'expo-image-picker';
 import { Image } from '../components/CachedImage';
 import { useTheme } from '../context/ThemeContext';
 import { useAuthStore } from '../store/authStore';
 import { communityAPI } from '../services/api';
 import { uploadImageViaBackend } from '../utils/backendUpload';
 import { SPACING, FONT_SIZES, BORDER_RADIUS, CONTENT_MAX_WIDTH } from '../constants/theme';
+import { useMediaComposer } from '../hooks/useMediaComposer';
 import { POPULAR_CATEGORIES, categoryIconOf } from '../constants/categories';
 
 type Community = {
@@ -211,10 +211,9 @@ function CreateCommunityModal({ visible, onClose, onCreated }: { visible: boolea
     const [image, setImage] = useState('');
     const [saving, setSaving] = useState(false);
 
-    const pick = async () => {
-        const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.8 });
-        if (!res.canceled && res.assets?.[0]?.uri) setImage(res.assets[0].uri);
-    };
+    // Community picture: system photo picker / camera → square crop
+    const composer = useMediaComposer();
+    const pick = () => composer.choosePhoto('Community picture', 1, uri => setImage(uri));
 
     const create = async () => {
         if (name.trim().length < 3) return Alert.alert('Name needed', 'Give your community a name of at least 3 characters.');
@@ -261,6 +260,7 @@ function CreateCommunityModal({ visible, onClose, onCreated }: { visible: boolea
                         {saving ? <ActivityIndicator color={colors.textInverse} /> : <Text style={styles.primaryButtonText}>Create community</Text>}
                     </TouchableOpacity>
                 </View>
+            {composer.editor}
             </KeyboardAvoidingView>
         </Modal>
     );

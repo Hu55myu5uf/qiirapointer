@@ -20,6 +20,7 @@ import { useAuthStore } from '../store/authStore';
 import { listingAPI } from '../services/api';
 import { uploadImageViaBackend } from '../utils/backendUpload';
 import { uploadVideo, MAX_VIDEO_SECONDS } from '../utils/videoUpload';
+import { useMediaComposer } from '../hooks/useMediaComposer';
 import { SPACING, FONT_SIZES, BORDER_RADIUS, FORM_MAX_WIDTH } from '../constants/theme';
 import {
     LISTING_PURPOSES, PROPERTY_TYPES, PRICE_PERIODS, FURNISHED_OPTIONS, AMENITIES, FEE_FIELDS, NIGERIAN_STATES, naira,
@@ -59,6 +60,8 @@ export default function ListingFormScreen({ route, navigation }: any) {
     const [location, setLocation] = useState<{ latitude: number; longitude: number } | null>(null);
     const [availableFrom, setAvailableFrom] = useState('');
     const [photos, setPhotos] = useState<string[]>([]);
+    // Photos: system photo picker → crop (Original by default for rooms) → back here
+    const composer = useMediaComposer();
     const [video, setVideo] = useState<{ uri: string; size?: number | null; mime?: string | null } | null>(null);
     const [existingVideo, setExistingVideo] = useState<string | null>(null);
 
@@ -91,8 +94,8 @@ export default function ListingFormScreen({ route, navigation }: any) {
     const pickPhotos = async () => {
         const room = MAX_PHOTOS - photos.length;
         if (room <= 0) return Alert.alert(`Up to ${MAX_PHOTOS} photos`);
-        const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: room, quality: 0.8 });
-        if (!res.canceled) setPhotos(p => [...p, ...res.assets.map(a => a.uri)].slice(0, MAX_PHOTOS));
+        const res = await composer.pick({ kinds: 'images', max: room, defaultAspect: 'original', doneLabel: 'Add' });
+        if (res?.length) setPhotos(p => [...p, ...res.map(m => m.uri)].slice(0, MAX_PHOTOS));
     };
 
     const pickVideo = async () => {
@@ -303,6 +306,7 @@ export default function ListingFormScreen({ route, navigation }: any) {
                 </TouchableOpacity>
                 {progress ? <Text style={styles.progress}>{progress}</Text> : null}
             </ScrollView>
+            {composer.editor}
         </KeyboardAvoidingView>
     );
 }

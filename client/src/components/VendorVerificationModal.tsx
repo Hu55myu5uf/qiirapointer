@@ -46,11 +46,6 @@ export default function VendorVerificationModal({
 
     const handlePickImage = async () => {
         try {
-            const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-            if (status !== 'granted') {
-                Alert.alert('Permission Denied', 'Gallery access is needed to upload your identity document.');
-                return;
-            }
             const res = await ImagePicker.launchImageLibraryAsync({
                 mediaTypes: ['images'],
                 allowsEditing: true,

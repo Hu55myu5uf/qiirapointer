@@ -15,11 +15,11 @@ import {
 } from 'react-native';
 // Cached, downscaled images (expo-image) with the same props as React Native Image
 import { Image } from '../components/CachedImage';
-import * as ImagePicker from 'expo-image-picker';
 import { vendorAPI } from '../services/api';
 import { SPACING, FONT_SIZES, BORDER_RADIUS, FORM_MAX_WIDTH } from '../constants/theme';
 import { useTheme } from '../context/ThemeContext';
 import { BUSINESS_CATEGORIES } from '../constants/categories';
+import { useMediaComposer } from '../hooks/useMediaComposer';
 import CategoryPickerModal from '../components/CategoryPickerModal';
 
 // Vendor category options (derived from qiira-categories.docx)
@@ -41,63 +41,9 @@ export default function VendorProfileCompletionScreen({ route, navigation }: any
         businessImage: '',
     });
 
-    const handlePickImage = async () => {
-        const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
-
-        if (!permissionResult.granted) {
-            Alert.alert('Permission Required', 'Please grant permission to access your photos');
-            return;
-        }
-
-        Alert.alert(
-            'Business Image',
-            'Choose image source:',
-            [
-                {
-                    text: 'Snap with Camera',
-                    onPress: async () => {
-                        try {
-                            const { status } = await ImagePicker.requestCameraPermissionsAsync();
-                            if (status !== 'granted') {
-                                Alert.alert('Permission Required', 'Camera permission is required.');
-                                return;
-                            }
-                            const res = await ImagePicker.launchCameraAsync({
-                                mediaTypes: ['images'],
-                                allowsEditing: true,
-                                aspect: [16, 9],
-                                quality: 0.8,
-                            });
-                            if (!res.canceled && res.assets[0]) {
-                                setFormData({ ...formData, businessImage: res.assets[0].uri });
-                            }
-                        } catch (e) {
-                            console.error('Camera error:', e);
-                        }
-                    },
-                },
-                {
-                    text: 'Choose from Gallery',
-                    onPress: async () => {
-                        try {
-                            const result = await ImagePicker.launchImageLibraryAsync({
-                                mediaTypes: ['images'],
-                                allowsEditing: true,
-                                aspect: [16, 9],
-                                quality: 0.8,
-                            });
-                            if (!result.canceled && result.assets[0]) {
-                                setFormData({ ...formData, businessImage: result.assets[0].uri });
-                            }
-                        } catch (e) {
-                            console.error('Gallery error:', e);
-                        }
-                    },
-                },
-                { text: 'Cancel', style: 'cancel' },
-            ]
-        );
-    };
+    // Business photo: system photo picker / camera → square crop (it's the store's profile picture)
+    const composer = useMediaComposer();
+    const handlePickImage = () => composer.choosePhoto('Business Image', 1, uri => setFormData(f => ({ ...f, businessImage: uri })));
 
     const handleComplete = async () => {
         // Validation
@@ -255,6 +201,7 @@ export default function VendorProfileCompletionScreen({ route, navigation }: any
                 subtitle="Choose your industry or primary trade"
                 allowSubcategories={true}
             />
+            {composer.editor}
         </KeyboardAvoidingView>
     );
 }
