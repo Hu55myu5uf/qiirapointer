@@ -16,6 +16,7 @@ export type NotificationType =
     | 'listing_rejected'
     | 'mention'
     | 'reply'
+    | 'event'
     | 'community'
     | 'system';
 

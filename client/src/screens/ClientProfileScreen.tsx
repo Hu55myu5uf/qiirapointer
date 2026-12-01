@@ -216,6 +216,14 @@ export default function ClientProfileScreen() {
             key: 'communities', icon: 'people-outline', label: 'Communities', value: 'Browse', tone: 'neutral',
             onPress: () => navigation.navigate('Explore', { screen: 'Communities', initial: false }),
         },
+        {
+            key: 'tickets', icon: 'ticket-outline', label: 'Events', value: 'My tickets', tone: 'neutral',
+            onPress: () => navigation.navigate('Explore', { screen: 'MyTickets', initial: false }),
+        },
+        {
+            key: 'myevents', icon: 'calendar-outline', label: 'Organise', value: 'My events', tone: 'neutral',
+            onPress: () => navigation.navigate('Explore', { screen: 'MyEvents', initial: false }),
+        },
     ];
 
     return (

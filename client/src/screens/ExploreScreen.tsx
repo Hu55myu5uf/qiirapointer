@@ -880,6 +880,16 @@ export default function ExploreScreen({ navigation, route }: any) {
                         <Ionicons name="home-outline" size={16} color={colors.textSecondary} />
                         <Text style={styles.switcherTabText}>Homes</Text>
                     </TouchableOpacity>
+
+                    <TouchableOpacity
+                        style={styles.switcherTab}
+                        onPress={() => navigation.navigate('Events')}
+                        accessibilityRole="button"
+                        accessibilityLabel="Events"
+                    >
+                        <Ionicons name="calendar-outline" size={16} color={colors.textSecondary} />
+                        <Text style={styles.switcherTabText}>Events</Text>
+                    </TouchableOpacity>
                 </View>
 
                 {/* Category Filter Chips */}

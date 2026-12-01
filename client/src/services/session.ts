@@ -40,6 +40,8 @@ export async function cacheProfile(uid: string, user: any): Promise<void> {
 
 export async function clearCachedProfile(uid: string): Promise<void> {
     try { await AsyncStorage.removeItem(CACHE_KEY(uid)); } catch {}
+    // Event tickets saved for offline use (see MyTicketsScreen)
+    try { await AsyncStorage.removeItem('pointer.myTickets.v1'); } catch {}
 }
 
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));

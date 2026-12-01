@@ -765,6 +765,14 @@ export default function VendorProfileScreen({ navigation }: any) {
             key: 'homes', icon: 'home-outline', label: 'Homes & Spaces', value: 'My listings', tone: 'neutral',
             onPress: () => navigation.navigate('MyListings'),
         } : null,
+        {
+            key: 'myevents', icon: 'calendar-outline', label: 'Events', value: 'My events', tone: 'neutral',
+            onPress: () => navigation.navigate('Explore', { screen: 'MyEvents', initial: false }),
+        },
+        {
+            key: 'tickets', icon: 'ticket-outline', label: 'Events', value: 'My tickets', tone: 'neutral',
+            onPress: () => navigation.navigate('Explore', { screen: 'MyTickets', initial: false }),
+        },
     ];
 
     // --- VIEW MODE ---

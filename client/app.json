@@ -89,6 +89,13 @@
           "microphonePermission": "Pointer uses your microphone for voice and video calls with businesses."
         }
       ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Pointer uses your camera to scan event tickets at the door, for video calls and to take photos for your posts.",
+          "recordAudioAndroid": false
+        }
+      ],
       "expo-video",
       "expo-asset",
       "expo-font",
@@ -100,10 +107,14 @@
         {
           "icon": "./assets/notification-icon.png",
           "color": "#B28A45",
-          "sounds": ["./assets/sounds/pointer_ring.wav"]
+          "sounds": [
+            "./assets/sounds/pointer_ring.wav"
+          ]
         }
       ],
-      "@react-native-google-signin/google-signin"
+      "@react-native-google-signin/google-signin",
+      "@react-native-community/datetimepicker",
+      "expo-sharing"
     ],
     "runtimeVersion": {
       "policy": "fingerprint"

@@ -21,7 +21,7 @@ import { PLACEHOLDER_AVATARS } from '../assets';
 
 type AppNotification = {
     id: string;
-    type: 'missed_call' | 'review' | 'verification_approved' | 'verification_rejected' | 'listing_rejected' | 'mention' | 'reply' | 'community' | 'system';
+    type: 'missed_call' | 'review' | 'verification_approved' | 'verification_rejected' | 'listing_rejected' | 'mention' | 'reply' | 'community' | 'event' | 'system';
     title: string;
     body: string;
     actorId?: string | null;
@@ -42,6 +42,7 @@ const ICONS: Record<AppNotification['type'], { name: string; tint: 'error' | 'pr
     listing_rejected: { name: 'storefront-outline', tint: 'error' },
     mention: { name: 'at', tint: 'primary' },
     reply: { name: 'chatbubble-ellipses', tint: 'primary' },
+    event: { name: 'calendar', tint: 'primary' },
     community: { name: 'people', tint: 'primary' },
     system: { name: 'information-circle', tint: 'primary' },
 };
@@ -139,6 +140,13 @@ export default function NotificationsScreen({ navigation }: any) {
                     const params = { communityId: n.data.communityId };
                     if (userRole === 'admin') navigation.navigate('Dashboard', { screen: 'CommunityDetail', params, initial: false });
                     else navigation.navigate('Explore', { screen: 'CommunityDetail', params, initial: false });
+                }
+                return;
+            case 'event':
+                if (n.data?.eventId) {
+                    const params = { eventId: n.data.eventId };
+                    if (userRole === 'admin') navigation.navigate('Dashboard', { screen: 'EventDetail', params, initial: false });
+                    else navigation.navigate('Explore', { screen: 'EventDetail', params, initial: false });
                 }
                 return;
             case 'mention':

@@ -49,6 +49,14 @@ import ListingsScreen from './src/screens/ListingsScreen';
 import ListingDetailScreen from './src/screens/ListingDetailScreen';
 import ListingFormScreen from './src/screens/ListingFormScreen';
 import MyListingsScreen from './src/screens/MyListingsScreen';
+import EventsScreen from './src/screens/EventsScreen';
+import EventDetailScreen from './src/screens/EventDetailScreen';
+import EventFormScreen from './src/screens/EventFormScreen';
+import MyTicketsScreen from './src/screens/MyTicketsScreen';
+import MyEventsScreen from './src/screens/MyEventsScreen';
+import EventManageScreen from './src/screens/EventManageScreen';
+import ScanTicketScreen from './src/screens/ScanTicketScreen';
+import AdminEventsScreen from './src/screens/AdminEventsScreen';
 import { useNotificationStore } from './src/store/notificationStore';
 import { useFonts } from 'expo-font';
 import { Montserrat_900Black } from '@expo-google-fonts/montserrat/900Black';
@@ -110,6 +118,41 @@ function HomeStack() {
         name="HomeMain"
         component={HomeScreen}
         options={{ headerShown: false }}
+      />
+      <Stack.Screen
+        name="Events"
+        component={EventsScreen}
+        options={{ title: 'Events' }}
+      />
+      <Stack.Screen
+        name="EventDetail"
+        component={EventDetailScreen}
+        options={{ title: 'Event' }}
+      />
+      <Stack.Screen
+        name="EventForm"
+        component={isGuest ? SignInRequiredScreen : EventFormScreen}
+        options={{ title: 'Create an event' }}
+      />
+      <Stack.Screen
+        name="MyTickets"
+        component={isGuest ? SignInRequiredScreen : MyTicketsScreen}
+        options={{ title: 'My tickets' }}
+      />
+      <Stack.Screen
+        name="MyEvents"
+        component={isGuest ? SignInRequiredScreen : MyEventsScreen}
+        options={{ title: 'My events' }}
+      />
+      <Stack.Screen
+        name="EventManage"
+        component={isGuest ? SignInRequiredScreen : EventManageScreen}
+        options={{ title: 'Manage event' }}
+      />
+      <Stack.Screen
+        name="ScanTicket"
+        component={isGuest ? SignInRequiredScreen : ScanTicketScreen}
+        options={{ title: 'Scan tickets' }}
       />
       <Stack.Screen
         name="Listings"
@@ -192,6 +235,41 @@ function ExploreStack() {
         name="ExploreMain"
         component={ExploreScreen}
         options={{ headerShown: false }}
+      />
+      <Stack.Screen
+        name="Events"
+        component={EventsScreen}
+        options={{ title: 'Events' }}
+      />
+      <Stack.Screen
+        name="EventDetail"
+        component={EventDetailScreen}
+        options={{ title: 'Event' }}
+      />
+      <Stack.Screen
+        name="EventForm"
+        component={isGuest ? SignInRequiredScreen : EventFormScreen}
+        options={{ title: 'Create an event' }}
+      />
+      <Stack.Screen
+        name="MyTickets"
+        component={isGuest ? SignInRequiredScreen : MyTicketsScreen}
+        options={{ title: 'My tickets' }}
+      />
+      <Stack.Screen
+        name="MyEvents"
+        component={isGuest ? SignInRequiredScreen : MyEventsScreen}
+        options={{ title: 'My events' }}
+      />
+      <Stack.Screen
+        name="EventManage"
+        component={isGuest ? SignInRequiredScreen : EventManageScreen}
+        options={{ title: 'Manage event' }}
+      />
+      <Stack.Screen
+        name="ScanTicket"
+        component={isGuest ? SignInRequiredScreen : ScanTicketScreen}
+        options={{ title: 'Scan tickets' }}
       />
       <Stack.Screen
         name="Listings"
@@ -818,6 +896,46 @@ function AdminDashboardStack() {
         options={{ headerShown: false }}
       />
       <Stack.Screen
+        name="Events"
+        component={EventsScreen}
+        options={{ title: 'Events' }}
+      />
+      <Stack.Screen
+        name="EventDetail"
+        component={EventDetailScreen}
+        options={{ title: 'Event' }}
+      />
+      <Stack.Screen
+        name="EventForm"
+        component={isGuest ? SignInRequiredScreen : EventFormScreen}
+        options={{ title: 'Create an event' }}
+      />
+      <Stack.Screen
+        name="MyTickets"
+        component={isGuest ? SignInRequiredScreen : MyTicketsScreen}
+        options={{ title: 'My tickets' }}
+      />
+      <Stack.Screen
+        name="MyEvents"
+        component={isGuest ? SignInRequiredScreen : MyEventsScreen}
+        options={{ title: 'My events' }}
+      />
+      <Stack.Screen
+        name="EventManage"
+        component={isGuest ? SignInRequiredScreen : EventManageScreen}
+        options={{ title: 'Manage event' }}
+      />
+      <Stack.Screen
+        name="ScanTicket"
+        component={isGuest ? SignInRequiredScreen : ScanTicketScreen}
+        options={{ title: 'Scan tickets' }}
+      />
+      <Stack.Screen
+        name="AdminEvents"
+        component={isGuest ? SignInRequiredScreen : AdminEventsScreen}
+        options={{ title: 'Events to review' }}
+      />
+      <Stack.Screen
         name="Communities"
         component={isGuest ? SignInRequiredScreen : CommunitiesScreen}
         options={{ title: 'Communities' }}
@@ -1012,6 +1130,9 @@ function MainApp() {
       } else if ((target.type === 'mention' || target.type === 'reply') && target.postId && role !== 'admin') {
         // "X mentioned you" / "X replied to your comment": open the post's comments
         go(() => nav.navigate('Explore', { screen: 'ExploreMain', params: { openPostId: target.postId } }));
+      } else if (target.type === 'event' && target.eventId) {
+        // Event reminders, announcements, review results
+        go(() => nav.navigate(role === 'admin' ? 'Dashboard' : 'Explore', { screen: 'EventDetail', params: { eventId: target.eventId }, initial: false }));
       } else if (target.type === 'review' && target.vendorId && role !== 'vendor') {
         // "Business replied to your review"
         const params = { vendorId: target.vendorId, initialTab: 'reviews' };

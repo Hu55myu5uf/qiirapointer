@@ -9,6 +9,7 @@
  */
 import { auth, db, FieldValue } from '../config/firebase';
 import { deleteCommunity } from '../routes/community.routes';
+import { deleteUserEventData } from '../routes/event.routes';
 import { deleteUserFiles } from './fileStorage';
 import { clearProfileCache } from './profiles';
 import { invalidateVendorList } from './vendors';
@@ -54,6 +55,9 @@ export async function deleteAccountData(uid: string): Promise<{ deletedDocuments
         }
         toDelete.push(l.ref);
     }
+
+    // Events they organise (with every ticket), their own tickets (places freed) and staff roles
+    await deleteUserEventData(uid);
 
     // Their property listings
     toDelete.push(...await refsOf(db.collection('listings').where('ownerId', '==', uid)));

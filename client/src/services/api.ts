@@ -327,6 +327,30 @@ export const listingAPI = {
     remove: (id: string) => api.delete(`/listings/${encodeURIComponent(id)}`),
 };
 
+/** Pointer Events (server event.routes) */
+export const eventAPI = {
+    list: (params?: Record<string, any>) => api.get('/events', { params }),
+    get: (id: string) => api.get(`/events/${encodeURIComponent(id)}`),
+    mine: () => api.get('/events/mine'),
+    create: (data: any) => api.post('/events', data),
+    update: (id: string, data: any) => api.put(`/events/${encodeURIComponent(id)}`, data),
+    cancel: (id: string, reason?: string) => api.post(`/events/${encodeURIComponent(id)}/cancel`, { reason }),
+    remove: (id: string) => api.delete(`/events/${encodeURIComponent(id)}`),
+    register: (id: string, data: { ticketTypeId: string; holder: any; consent: boolean }) => api.post(`/events/${encodeURIComponent(id)}/register`, data),
+    myTickets: () => api.get('/events/tickets/mine'),
+    cancelTicket: (ticketId: string) => api.delete(`/events/tickets/${encodeURIComponent(ticketId)}`),
+    registrations: (id: string) => api.get(`/events/${encodeURIComponent(id)}/registrations`),
+    registrationsCsv: (id: string) => api.get(`/events/${encodeURIComponent(id)}/registrations.csv`, { responseType: 'text', transformResponse: (d: any) => d }),
+    checkin: (id: string, body: { qr?: string; code?: string }) => api.post(`/events/${encodeURIComponent(id)}/checkin`, body),
+    announce: (id: string, message: string) => api.post(`/events/${encodeURIComponent(id)}/announce`, { message }),
+    staff: (id: string) => api.get(`/events/${encodeURIComponent(id)}/staff`),
+    addStaff: (id: string, username: string) => api.post(`/events/${encodeURIComponent(id)}/staff`, { username }),
+    removeStaff: (id: string, uid: string) => api.delete(`/events/${encodeURIComponent(id)}/staff/${encodeURIComponent(uid)}`),
+    pending: () => api.get('/events/admin/pending'),
+    review: (id: string, decision: 'approve' | 'reject', reason?: string) => api.post(`/events/${encodeURIComponent(id)}/review`, { decision, reason }),
+    feature: (id: string, featured: boolean) => api.post(`/events/${encodeURIComponent(id)}/feature`, { featured }),
+};
+
 /** The signed-in user's Notifications page (server keeps them; see server notification.routes) */
 export const notificationAPI = {
     list: (before?: string) => api.get('/notifications', { params: before ? { before } : {} }),
@@ -364,7 +388,7 @@ export const callAPI = {
 
 export const moderationAPI = {
     reportContent: (data: {
-        targetType: 'post' | 'comment' | 'user' | 'vendor' | 'listing';
+        targetType: 'post' | 'comment' | 'user' | 'vendor' | 'listing' | 'event';
         targetId: string;
         targetUserId?: string;
         targetTitle?: string;
