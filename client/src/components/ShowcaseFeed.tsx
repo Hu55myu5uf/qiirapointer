@@ -17,6 +17,7 @@ import { Image } from './CachedImage';
 // Shape of FlatList viewability callbacks (no longer exported by react-native's types)
 type ViewToken = { item: any; key: string; index?: number | null; isViewable: boolean };
 import { useVideoPlayer, VideoView } from 'expo-video';
+import { LinearGradient } from 'expo-linear-gradient';
 
 // Looping, chrome-less video player driven by play/mute props (expo-video)
 // Edits chosen when the video was posted: play only start..end, and optionally without its sound.
@@ -223,15 +224,11 @@ function ShowcaseItemCard({
                 )}
 
                 {/* Subtle gradient vignette at bottom */}
-                <View
-                    style={{
-                        position: 'absolute',
-                        left: 0,
-                        right: 0,
-                        bottom: 0,
-                        height: 260,
-                        backgroundColor: 'rgba(0,0,0,0.6)',
-                    }}
+                <LinearGradient
+                    pointerEvents="none"
+                    colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.25)', 'rgba(0,0,0,0.6)']}
+                    locations={[0, 0.5, 1]}
+                    style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 240 }}
                 />
             </TouchableOpacity>
 
