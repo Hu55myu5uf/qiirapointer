@@ -9,6 +9,7 @@ import { confirmAction } from '../utils/alert';
 import { authAPI } from '../services/api';
 import ChangePasswordModal from '../components/ChangePasswordModal';
 import BlockedUsersModal from '../components/BlockedUsersModal';
+import { openLegalPage } from '../constants/legal';
 
 export default function SettingsScreen() {
     const { theme, colors, toggleTheme } = useTheme();
@@ -121,6 +122,22 @@ export default function SettingsScreen() {
                         <Text style={styles.settingDescription}>
                             Learn about our safety and content standards
                         </Text>
+                    </View>
+                    <Text style={styles.chevron}>›</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity style={styles.actionRow} onPress={() => openLegalPage('privacy')} accessibilityRole="link">
+                    <View style={styles.settingInfo}>
+                        <Text style={styles.settingTitle}>🔐 Privacy Policy</Text>
+                        <Text style={styles.settingDescription}>What we collect, who can see it, your choices</Text>
+                    </View>
+                    <Text style={styles.chevron}>›</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity style={styles.actionRow} onPress={() => openLegalPage('terms')} accessibilityRole="link">
+                    <View style={styles.settingInfo}>
+                        <Text style={styles.settingTitle}>📄 Terms of Service</Text>
+                        <Text style={styles.settingDescription}>The rules for using Pointer</Text>
                     </View>
                     <Text style={styles.chevron}>›</Text>
                 </TouchableOpacity>

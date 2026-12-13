@@ -621,11 +621,6 @@ export default function ExploreScreen({ navigation, route }: any) {
                     )}
 
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACING.xs }}>
-                        {(item.isAdvert || item.promoted) && (
-                            <View style={{ backgroundColor: 'rgba(178, 138, 69, 0.15)', borderWidth: 1, borderColor: '#B28A45', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 10, marginRight: 2 }}>
-                                <Text style={{ fontSize: 10, fontWeight: 'bold', color: '#B28A45' }}>Sponsored ✨</Text>
-                            </View>
-                        )}
                         {!isClientPost && (
                             <TouchableOpacity
                                 style={styles.viewVendorButton}

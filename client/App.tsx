@@ -63,6 +63,8 @@ import { Montserrat_900Black } from '@expo-google-fonts/montserrat/900Black';
 import IncomingCallModal from './src/components/IncomingCallModal';
 import ThemedAlertModal from './src/components/ThemedAlertModal';
 import ToastHost from './src/components/ToastHost';
+import TermsGate from './src/components/TermsGate';
+import { needsTermsAgreement, takeAgreedAtSignUp } from './src/constants/legal';
 import UploadBanner from './src/components/UploadBanner';
 import AdminPreviewBanner from './src/components/AdminPreviewBanner';
 import { useCallStore } from './src/store/callStore';
@@ -1171,6 +1173,8 @@ function MainApp() {
   // 'connecting' while waiting for the server, 'offline' when it couldn't be reached
   const [connection, setConnection] = useState<'ok' | 'connecting' | 'offline'>('ok');
   const [retryKey, setRetryKey] = useState(0);
+  // Signed in but hasn't agreed to the current Terms and Privacy Policy
+  const [needsTerms, setNeedsTerms] = useState(false);
 
   const applyProfile = (firebaseUser: any, dbUser: any) => {
     setRealRole(dbUser?.role === 'admin' || dbUser?.role === 'vendor' ? dbUser.role : 'client');
@@ -1198,6 +1202,7 @@ function MainApp() {
 
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       if (!firebaseUser) {
+        setNeedsTerms(false);
         setUser(null);
         setUserRole(null);
         setRealRole(null);
@@ -1223,6 +1228,13 @@ function MainApp() {
       if (result.status === 'ok') {
         applyProfile(firebaseUser, result.user);
         setConnection('ok');
+        if (needsTermsAgreement(result.user)) {
+          // Ticked the box on the sign-up screen and then used Google: record it, don't ask again
+          if (takeAgreedAtSignUp()) authAPI.acceptTerms().catch(() => setNeedsTerms(true));
+          else setNeedsTerms(true);
+        } else {
+          setNeedsTerms(false);
+        }
         registerForPushNotifications()
           .then(token => { if (token) return savePushToken(firebaseUser.uid, token); })
           .catch(() => {});
@@ -1311,6 +1323,11 @@ function MainApp() {
           <ThemedAlertModal />
           <UploadBanner />
           <ToastHost />
+          <TermsGate
+            visible={needsTerms && isAuthenticated}
+            onAgreed={() => setNeedsTerms(false)}
+            onLogOut={() => { setNeedsTerms(false); signOutLocally(auth.currentUser?.uid); }}
+          />
         </NavigationContainer>
     </AppFrame>
   );

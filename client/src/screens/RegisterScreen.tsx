@@ -16,6 +16,7 @@ import { SPACING, FONT_SIZES, BORDER_RADIUS, FORM_MAX_WIDTH } from '../constants
 import { useTheme } from '../context/ThemeContext';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import SocialAuthButtons from '../components/SocialAuthButtons';
+import { openLegalPage } from '../constants/legal';
 
 export default function RegisterScreen({ navigation }: any) {
     const { colors } = useTheme();
@@ -30,6 +31,7 @@ export default function RegisterScreen({ navigation }: any) {
     const [loading, setLoading] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
     const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+    const [acceptedTerms, setAcceptedTerms] = useState(false);
     const [statusMessage, setStatusMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
     const handleRegister = async () => {
@@ -57,6 +59,13 @@ export default function RegisterScreen({ navigation }: any) {
             return;
         }
 
+        if (!acceptedTerms) {
+            const msg = 'Please tick the box to agree to the Terms of Service and Privacy Policy.';
+            setStatusMessage({ type: 'error', text: msg });
+            Alert.alert('Registration Failed', msg);
+            return;
+        }
+
         setLoading(true);
         try {
             // Register with backend (Backend handles Firebase Auth creation)
@@ -66,6 +75,7 @@ export default function RegisterScreen({ navigation }: any) {
                 fullName: fullName.trim(),
                 phoneNumber: phoneNumber.trim(),
                 role,
+                acceptedTerms: true,
             });
 
             const successText = 'Account registered successfully! Redirecting you to login...';
@@ -268,8 +278,28 @@ export default function RegisterScreen({ navigation }: any) {
                         </View>
                     </View>
 
+                    <View style={styles.termsRow}>
+                        <TouchableOpacity
+                            onPress={() => setAcceptedTerms(v => !v)}
+                            accessibilityRole="checkbox"
+                            accessibilityState={{ checked: acceptedTerms }}
+                            accessibilityLabel="I agree to the Terms of Service and Privacy Policy"
+                            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                            style={[styles.checkbox, acceptedTerms && styles.checkboxOn]}
+                        >
+                            {acceptedTerms ? <Ionicons name="checkmark" size={16} color={colors.textInverse} /> : null}
+                        </TouchableOpacity>
+                        <Text style={styles.termsText}>
+                            <Text onPress={() => setAcceptedTerms(v => !v)}>I am 18 or older and agree to the </Text>
+                            <Text style={styles.termsLink} onPress={() => openLegalPage('terms')} accessibilityRole="link">Terms of Service</Text>
+                            <Text onPress={() => setAcceptedTerms(v => !v)}> and </Text>
+                            <Text style={styles.termsLink} onPress={() => openLegalPage('privacy')} accessibilityRole="link">Privacy Policy</Text>
+                            <Text>.</Text>
+                        </Text>
+                    </View>
+
                     <TouchableOpacity
-                        style={[styles.button, loading && styles.buttonDisabled]}
+                        style={[styles.button, (loading || !acceptedTerms) && styles.buttonDisabled]}
                         onPress={handleRegister}
                         disabled={loading}
                     >
@@ -283,6 +313,7 @@ export default function RegisterScreen({ navigation }: any) {
                     <SocialAuthButtons
                         mode="register"
                         role={role}
+                        acceptedTerms={acceptedTerms}
                         onSuccess={(user) => {
                             if (user.role === 'vendor') {
                                 navigation.navigate('VendorProfileCompletion', {
@@ -307,6 +338,11 @@ export default function RegisterScreen({ navigation }: any) {
 
 const getStyles = (colors: any) =>
     StyleSheet.create({
+        termsRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginBottom: SPACING.md },
+        checkbox: { width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
+        checkboxOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+        termsText: { flex: 1, fontSize: FONT_SIZES.sm, lineHeight: 20, color: colors.textSecondary },
+        termsLink: { color: colors.primary, fontWeight: '700', textDecorationLine: 'underline' },
         container: {
             flex: 1,
             backgroundColor: colors.background,

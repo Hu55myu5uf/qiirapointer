@@ -107,7 +107,7 @@ describe('direct video uploads', () => {
 describe('new vendors', () => {
     it('are listed straight away when they register', async () => {
         const res = await api().post('/api/auth/register')
-            .send({ email: 'new@shop.com', password: 'password123', role: 'vendor', fullName: 'New Shop' });
+            .send({ email: 'new@shop.com', password: 'password123', role: 'vendor', fullName: 'New Shop', acceptedTerms: true });
         expect(res.status).toBe(201);
         const uid = res.body.user?.uid || res.body.uid;
         const v = (await fakeDb.collection('vendors').doc(uid).get()).data()!;

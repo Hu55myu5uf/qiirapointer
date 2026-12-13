@@ -7,6 +7,7 @@ import { ensureUsername } from '../utils/usernames';
 import { checkFieldLock } from '../utils/fieldLocks';
 import { clearProfileCache } from '../utils/profiles';
 import { verificationState } from '../utils/vendors';
+import { LEGAL_VERSION } from '../config/legal';
 
 const router = Router();
 
@@ -146,7 +147,7 @@ async function getUserProfile(uid: string) {
  */
 router.post('/register', authLimiter, async (req: Request, res: Response) => {
     try {
-        const { email, password, role, fullName, phoneNumber } = req.body;
+        const { email, password, role, fullName, phoneNumber, acceptedTerms } = req.body;
 
         // Validation
         if (!email || !password || !role || !fullName) {
@@ -168,6 +169,11 @@ router.post('/register', authLimiter, async (req: Request, res: Response) => {
         }
         if (phoneNumber !== undefined && phoneNumber !== null && (typeof phoneNumber !== 'string' || phoneNumber.length > 25)) {
             return res.status(400).json({ error: 'Invalid phone number' });
+        }
+
+        // Checked last, so the form's other mistakes are reported first
+        if (acceptedTerms !== true) {
+            return res.status(400).json({ error: 'Please agree to the Terms of Service and Privacy Policy' });
         }
 
         // Create user in Firebase Auth (unchanged)
@@ -199,6 +205,8 @@ router.post('/register', authLimiter, async (req: Request, res: Response) => {
                 role,
                 isVerified: false,
                 isSuspended: false,
+                termsVersion: LEGAL_VERSION,
+                termsAcceptedAt: now,
                 createdAt: now,
                 updatedAt: now,
             });
@@ -301,7 +309,7 @@ router.post('/login', authLimiter, async (req: Request, res: Response) => {
 router.post('/oauth', authLimiter, async (req: Request, res: Response) => {
     try {
         // The email always comes from the verified token, never from the request body
-        const { idToken, provider, role = 'client', fullName, photoURL } = req.body;
+        const { idToken, provider, role = 'client', fullName, photoURL, acceptedTerms } = req.body;
 
         if (!idToken) {
             return res.status(400).json({ error: 'ID token is required' });
@@ -345,6 +353,8 @@ router.post('/oauth', authLimiter, async (req: Request, res: Response) => {
                 isVerified: false,
                 isSuspended: false,
                 provider: provider === 'apple' ? 'apple' : 'google',
+                // Sign-up screen ticks the box first; from the login screen the app asks right after
+                ...(acceptedTerms === true ? { termsVersion: LEGAL_VERSION, termsAcceptedAt: now } : {}),
                 createdAt: now,
                 updatedAt: now,
             });
@@ -379,6 +389,24 @@ router.post('/oauth', authLimiter, async (req: Request, res: Response) => {
     } catch (error: any) {
         console.error('OAuth endpoint error:', error);
         res.status(500).json({ error: 'OAuth sign-in failed' });
+    }
+});
+
+/**
+ * @route   POST /api/auth/accept-terms
+ * @desc    Record that the signed-in user agreed to the current Terms and Privacy Policy
+ * @access  Private
+ */
+router.post('/accept-terms', authenticateUser, async (req: Request, res: Response) => {
+    try {
+        const uid = req.user!.uid;
+        const now = new Date().toISOString();
+        await db.collection('users').doc(uid).set({ termsVersion: LEGAL_VERSION, termsAcceptedAt: now }, { merge: true });
+        clearProfileCache(uid);
+        res.status(200).json({ termsVersion: LEGAL_VERSION, termsAcceptedAt: now });
+    } catch (error: any) {
+        console.error('Accept terms error:', error);
+        res.status(500).json({ error: 'Could not save. Please try again.' });
     }
 });
 

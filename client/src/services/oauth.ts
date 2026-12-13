@@ -24,7 +24,7 @@ export interface OAuthResult {
 /**
  * Handle Google Sign-In / Registration
  */
-export async function signInWithGoogle(role: 'client' | 'vendor' = 'client'): Promise<OAuthResult> {
+export async function signInWithGoogle(role: 'client' | 'vendor' = 'client', acceptedTerms = false): Promise<OAuthResult> {
     try {
         let result;
         if (Platform.OS === 'web') {
@@ -60,6 +60,7 @@ export async function signInWithGoogle(role: 'client' | 'vendor' = 'client'): Pr
             fullName: result.user.displayName || undefined,
             email: result.user.email || undefined,
             photoURL: result.user.photoURL || undefined,
+            ...(acceptedTerms ? { acceptedTerms: true } : {}),
         });
 
         return {
@@ -84,7 +85,7 @@ export async function signInWithGoogle(role: 'client' | 'vendor' = 'client'): Pr
 /**
  * Handle Apple Sign-In / Registration
  */
-export async function signInWithApple(role: 'client' | 'vendor' = 'client'): Promise<OAuthResult> {
+export async function signInWithApple(role: 'client' | 'vendor' = 'client', acceptedTerms = false): Promise<OAuthResult> {
     try {
         if (Platform.OS !== 'web') {
             return {
@@ -107,6 +108,7 @@ export async function signInWithApple(role: 'client' | 'vendor' = 'client'): Pro
             fullName: result.user.displayName || undefined,
             email: result.user.email || undefined,
             photoURL: result.user.photoURL || undefined,
+            ...(acceptedTerms ? { acceptedTerms: true } : {}),
         });
 
         return {

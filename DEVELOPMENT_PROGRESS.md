@@ -1,5 +1,7 @@
 # QIIRAPOINTER - Development Progress Report
 
+> **Historical (October 2026).** The app is now branded Pointer and runs entirely on Firebase (Auth, Firestore, Storage, Cloud Messaging). Supabase was removed in December 2026; the Supabase details below no longer apply.
+
 ## 📱 Project Overview
         **QIIRAPOINTER** is a premier mobile and web application connecting clients with vendors, business owners, and service providers. The platform features role-based access (Client, Vendor, Admin), golden verified badges (`#B28A45`), interactive map search & discovery, social feed with reels & stories, shopping cart, direct messaging, real-time voice & video calls, and a comprehensive admin management dashboard.
 

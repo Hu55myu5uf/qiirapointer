@@ -2,14 +2,10 @@ import { vi, beforeEach } from 'vitest';
 
 process.env.NODE_ENV = 'test';
 
-// Never touch the real Firebase / Supabase projects from tests
+// Never touch the real Firebase project from tests
 vi.mock('../src/config/firebase', async () => {
     const m = await import('./fakes/instances');
     return { auth: m.fakeAuth, db: m.fakeDb, storage: m.fakeStorage, FieldValue: m.FieldValue, default: {} };
-});
-vi.mock('../src/config/supabase', async () => {
-    const m = await import('./fakes/supabase');
-    return { default: m.default };
 });
 // No real push notifications
 vi.mock('node-fetch', () => ({ default: async () => ({ json: async () => ({ data: { status: 'ok' } }) }) }));

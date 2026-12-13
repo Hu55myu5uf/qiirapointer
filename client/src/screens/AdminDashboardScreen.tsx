@@ -34,7 +34,7 @@ import { openChat } from '../navigation/openChat';
 const SUPPORT_QUICK_RESPONSES = [
     'Hello! We are currently looking into this and will assist you immediately.',
     'Thank you for reaching out. Your vendor verification has been reviewed and approved!',
-    'We have forwarded your transaction query to our escrow & payments department.',
+    'Pointer does not take payments between buyers and vendors. Please pay only after you have checked the item, and report the vendor if something is wrong.',
     'Please provide your order number or reference code so we can resolve this quickly.',
 ];
 
@@ -51,14 +51,12 @@ export default function AdminDashboardScreen({ navigation }: any) {
     const [analytics, setAnalytics] = useState<any>(null);
     const [pendingVendors, setPendingVendors] = useState<any[]>([]);
 
-    // Navigation Sub-tab: 'overview' | 'support' | 'conversions' | 'adverts' | 'reports'
-    const [adminActiveTab, setAdminActiveTab] = useState<'overview' | 'support' | 'conversions' | 'adverts' | 'reports'>('overview');
+    // Navigation Sub-tab: 'overview' | 'support' | 'conversions' | 'reports'
+    const [adminActiveTab, setAdminActiveTab] = useState<'overview' | 'support' | 'conversions' | 'reports'>('overview');
 
-    // Conversions & Adverts state
+    // Conversions state
     const [pendingConversions, setPendingConversions] = useState<any[]>([]);
     const [loadingConversions, setLoadingConversions] = useState(false);
-    const [pendingAdverts, setPendingAdverts] = useState<any[]>([]);
-    const [loadingAdverts, setLoadingAdverts] = useState(false);
 
     // Moderation & Reports state
     const [reportsList, setReportsList] = useState<any[]>([]);
@@ -141,37 +139,6 @@ export default function AdminDashboardScreen({ navigation }: any) {
         );
     };
 
-    const fetchAdvertRequests = async () => {
-        setLoadingAdverts(true);
-        try {
-            const res = await adminAPI.getAdvertRequests();
-            setPendingAdverts(res.data?.requests || []);
-        } catch (err) {
-            console.error('Error fetching adverts:', err);
-        } finally {
-            setLoadingAdverts(false);
-        }
-    };
-
-    const handleRespondAdvert = async (requestId: string, status: 'approved' | 'rejected', postTitle?: string) => {
-        const actionText = status === 'approved' ? 'Approve and boost advert for' : 'Reject advert for';
-        confirmAction(
-            `${status === 'approved' ? 'Approve' : 'Reject'} Advert`,
-            `Are you sure you want to ${actionText} "${postTitle || 'this post'}"?`,
-            async () => {
-                try {
-                    await adminAPI.respondAdvertRequest(requestId, status);
-                    Alert.alert('Success', `Advert request has been ${status}!`);
-                    fetchAdvertRequests();
-                    fetchData();
-                } catch (error: any) {
-                    Alert.alert('Error', error.response?.data?.message || 'Failed to process advert.');
-                }
-            },
-            status === 'approved' ? 'Approve' : 'Reject'
-        );
-    };
-
     const fetchReports = async (silent = false) => {
         if (!silent) setLoadingReports(true);
         try {
@@ -212,7 +179,6 @@ export default function AdminDashboardScreen({ navigation }: any) {
         fetchData();
         fetchSupportConversations(true);
         fetchConversionRequests();
-        fetchAdvertRequests();
         fetchReports(true);
     }, []);
 
@@ -238,7 +204,6 @@ export default function AdminDashboardScreen({ navigation }: any) {
         fetchData();
         fetchSupportConversations(true);
         fetchConversionRequests();
-        fetchAdvertRequests();
     };
 
     const handleOpenSupportChat = (item: any) => {
@@ -518,11 +483,6 @@ export default function AdminDashboardScreen({ navigation }: any) {
                     </View>
                 </View>
 
-                {item.paymentReference ? (
-                    <Text style={[styles.vendorInfo, { color: '#B28A45', fontWeight: 'bold' }]}>
-                        💳 Payment Ref: {item.paymentReference} (₦{(item.paymentAmount || 3000).toLocaleString()})
-                    </Text>
-                ) : null}
                 <Text style={styles.vendorInfo}>📍 {item.address || 'No address provided'}</Text>
                 <Text style={styles.vendorInfo}>📧 {item.userInfo?.email || 'No email'}</Text>
                 <Text style={styles.vendorInfo}>📱 {item.userInfo?.phoneNumber || 'No phone'}</Text>
@@ -683,7 +643,7 @@ export default function AdminDashboardScreen({ navigation }: any) {
                 </View>
             </View>
 
-            {/* Top Admin Section Switcher: Overview vs Upgrades vs Adverts vs Support */}
+            {/* Top Admin Section Switcher: Overview vs Upgrades vs Support vs Reports */}
             <View style={[styles.topSegmentBar, { flexWrap: 'wrap', gap: 6 }]}>
                 <TouchableOpacity
                     style={[
@@ -742,38 +702,6 @@ export default function AdminDashboardScreen({ navigation }: any) {
                     {pendingConversions.length > 0 && (
                         <View style={[styles.segmentBadge, { backgroundColor: '#F59E0B' }]}>
                             <Text style={styles.segmentBadgeText}>{pendingConversions.length}</Text>
-                        </View>
-                    )}
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                    style={[
-                        styles.topSegmentBtn,
-                        adminActiveTab === 'adverts' && styles.topSegmentBtnActive,
-                        { flex: 1, minWidth: 100 }
-                    ]}
-                    onPress={() => {
-                        setAdminActiveTab('adverts');
-                        fetchAdvertRequests();
-                    }}
-                    activeOpacity={0.8}
-                >
-                    <Ionicons
-                        name="rocket-outline"
-                        size={15}
-                        color={adminActiveTab === 'adverts' ? colors.primary : colors.textSecondary}
-                    />
-                    <Text
-                        style={[
-                            styles.topSegmentText,
-                            adminActiveTab === 'adverts' && styles.topSegmentTextActive,
-                        ]}
-                    >
-                        Adverts
-                    </Text>
-                    {pendingAdverts.length > 0 && (
-                        <View style={[styles.segmentBadge, { backgroundColor: '#B28A45' }]}>
-                            <Text style={styles.segmentBadgeText}>{pendingAdverts.length}</Text>
                         </View>
                     )}
                 </TouchableOpacity>
@@ -1057,88 +985,6 @@ export default function AdminDashboardScreen({ navigation }: any) {
                                         onPress={() => handleRespondConversion(req.id, 'rejected', req.businessName)}
                                     >
                                         <Text style={styles.actionButtonText}>✕ Deny Request</Text>
-                                    </TouchableOpacity>
-                                </View>
-                            </View>
-                        ))
-                    )}
-                </ScrollView>
-            ) : adminActiveTab === 'adverts' ? (
-                <ScrollView
-                    contentContainerStyle={styles.scrollContent}
-                    refreshControl={
-                        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
-                    }
-                >
-                    <View style={styles.supportHeaderRow}>
-                        <View style={{ flex: 1 }}>
-                            <Text style={styles.sectionTitle}>🚀 Advert & Boost Requests</Text>
-                            <Text style={styles.supportSubText}>
-                                Vendor promotion campaigns for posts, showcase reels, and products.
-                            </Text>
-                        </View>
-                        <TouchableOpacity
-                            style={styles.refreshQueueBtn}
-                            onPress={() => fetchAdvertRequests()}
-                            activeOpacity={0.7}
-                        >
-                            <Ionicons name="refresh" size={15} color={colors.primary} />
-                            <Text style={[styles.refreshQueueBtnText, { color: colors.primary }]}>Refresh</Text>
-                        </TouchableOpacity>
-                    </View>
-
-                    {loadingAdverts ? (
-                        <ActivityIndicator size="small" color={colors.primary} style={{ marginTop: SPACING.xl }} />
-                    ) : pendingAdverts.length === 0 ? (
-                        <View style={styles.emptySupportCard}>
-                            <Ionicons name="rocket-outline" size={48} color={colors.textTertiary} />
-                            <Text style={styles.emptySupportTitle}>No Pending Advert Campaigns</Text>
-                            <Text style={styles.emptySupportSubtitle}>
-                                When vendors request to promote or boost a post, it will appear here for approval.
-                            </Text>
-                        </View>
-                    ) : (
-                        pendingAdverts.map((ad) => (
-                            <View key={ad.id} style={[styles.vendorCard, { marginBottom: SPACING.md }]}>
-                                <View style={styles.vendorHeader}>
-                                    <View style={{ flex: 1 }}>
-                                        <Text style={styles.vendorName}>{ad.vendorName || 'Vendor'}</Text>
-                                        <Text style={styles.vendorCategory}>Plan: {ad.plan || 'Boost'} ({ad.durationDays || 7} Days)</Text>
-                                    </View>
-                                    <View style={[styles.statusBadge, { backgroundColor: '#B28A45' }]}>
-                                        <Text style={styles.statusText}>PROMOTION</Text>
-                                    </View>
-                                </View>
-
-                                {/* Post Preview */}
-                                <View style={{ flexDirection: 'row', gap: 10, backgroundColor: colors.surfaceLight, padding: 10, borderRadius: BORDER_RADIUS.md, marginVertical: 6, borderWidth: 1, borderColor: colors.border }}>
-                                    {ad.mediaUrl ? (
-                                        <Image source={{ uri: ad.mediaUrl }} style={{ width: 70, height: 70, borderRadius: BORDER_RADIUS.sm }} />
-                                    ) : null}
-                                    <View style={{ flex: 1 }}>
-                                        <Text style={{ fontSize: 13, color: colors.textPrimary, fontWeight: '600' }} numberOfLines={2}>
-                                            {ad.postCaption || 'Advert Post'}
-                                        </Text>
-                                        {ad.notes ? (
-                                            <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 4 }}>
-                                                Targeting note: "{ad.notes}"
-                                            </Text>
-                                        ) : null}
-                                    </View>
-                                </View>
-
-                                <View style={styles.actionButtons}>
-                                    <TouchableOpacity
-                                        style={[styles.actionButton, styles.approveButton]}
-                                        onPress={() => handleRespondAdvert(ad.id, 'approved', ad.postCaption)}
-                                    >
-                                        <Text style={styles.actionButtonText}>🚀 Boost Post</Text>
-                                    </TouchableOpacity>
-                                    <TouchableOpacity
-                                        style={[styles.actionButton, styles.rejectButton]}
-                                        onPress={() => handleRespondAdvert(ad.id, 'rejected', ad.postCaption)}
-                                    >
-                                        <Text style={styles.actionButtonText}>✕ Reject</Text>
                                     </TouchableOpacity>
                                 </View>
                             </View>

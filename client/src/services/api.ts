@@ -96,8 +96,9 @@ export default api;
 export const authAPI = {
     register: (data: any) => api.post('/auth/register', data),
     login: (idToken: string) => api.post('/auth/login', { idToken }),
-    oauth: (data: { idToken: string; provider: string; role?: string; fullName?: string; email?: string; photoURL?: string }) =>
+    oauth: (data: { idToken: string; provider: string; role?: string; fullName?: string; email?: string; photoURL?: string; acceptedTerms?: boolean }) =>
         api.post('/auth/oauth', data),
+    acceptTerms: () => api.post('/auth/accept-terms'),
     getUser: (uid: string) => api.get(`/auth/user/${uid}`),
     updateProfile: (uid: string, data: any) => api.put(`/auth/user/${uid}`, data),
     changePassword: (data: { newPassword: string; currentPassword?: string; uid?: string }) =>
@@ -125,8 +126,6 @@ export const vendorAPI = {
     // Verified Badge APIs
     getBadgeInfo: () => api.get('/vendors/badge/info'),
     getBadgeStatus: (id: string) => api.get(`/vendors/${id}/badge`),
-    purchaseBadge: (id: string, paymentReference?: string) =>
-        api.post(`/vendors/${id}/badge/purchase`, { paymentReference }),
     // Menu/Document PDFs
     getDocuments: (id: string) => api.get(`/vendors/${id}/documents`),
     addDocument: (id: string, data: { title: string; url: string; fileType?: string; fileSize?: number }) =>
@@ -152,9 +151,6 @@ export const vendorAPI = {
         api.post(`/vendors/${id}/catalog`, data),
     deleteCatalogItem: (id: string, itemId: string) =>
         api.delete(`/vendors/${id}/catalog/${itemId}`),
-    // Advert / Boost
-    requestAdvert: (id: string, data: { postId: string; postCaption?: string; mediaUrl?: string; plan?: string; durationDays?: number; notes?: string }) =>
-        api.post(`/vendors/${id}/advert-request`, data),
 };
 
 export const clientAPI = {
@@ -190,10 +186,6 @@ export const adminAPI = {
     getConversionRequests: () => api.get('/admin/conversions/pending'),
     respondConversionRequest: (id: string, status: 'approved' | 'rejected', notes?: string) =>
         api.put(`/admin/conversions/${id}`, { status, notes }),
-    // Adverts
-    getAdvertRequests: () => api.get('/admin/adverts/pending'),
-    respondAdvertRequest: (id: string, status: 'approved' | 'rejected', notes?: string) =>
-        api.put(`/admin/adverts/${id}`, { status, notes }),
 };
 
 export const chatAPI = {

@@ -18,6 +18,7 @@ import { authAPI } from '../services/api';
 import { SPACING, FONT_SIZES, BORDER_RADIUS, FORM_MAX_WIDTH } from '../constants/theme';
 import { useTheme } from '../context/ThemeContext';
 import SocialAuthButtons from '../components/SocialAuthButtons';
+import { openLegalPage } from '../constants/legal';
 
 export default function LoginScreen({ navigation }: any) {
   const { colors } = useTheme();
@@ -158,6 +159,13 @@ export default function LoginScreen({ navigation }: any) {
                         onError={(err) => setErrorMessage(err)}
                     />
 
+                    <Text style={styles.legalNote}>
+                        By continuing you agree to Pointer's{' '}
+                        <Text style={styles.legalLink} onPress={() => openLegalPage('terms')} accessibilityRole="link">Terms of Service</Text>
+                        {' '}and{' '}
+                        <Text style={styles.legalLink} onPress={() => openLegalPage('privacy')} accessibilityRole="link">Privacy Policy</Text>.
+                    </Text>
+
                     <View style={styles.footer}>
                         <Text style={styles.footerText}>Don't have an account? </Text>
                         <TouchableOpacity onPress={() => navigation.navigate('Register')}>
@@ -180,6 +188,8 @@ export default function LoginScreen({ navigation }: any) {
 }
 
 const getStyles = (colors: any) => StyleSheet.create({
+  legalNote: { marginTop: SPACING.md, fontSize: 12, lineHeight: 18, textAlign: 'center', color: colors.textSecondary },
+  legalLink: { color: colors.primary, fontWeight: '700' },
     container: {
         flex: 1,
         backgroundColor: colors.background,

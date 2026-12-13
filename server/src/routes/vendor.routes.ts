@@ -31,9 +31,6 @@ export const VERIFIED_BADGE = {
     ],
 };
 
-// Paid ad boosts are switched off for launch (store payment rules). Set ADVERTS_ENABLED=true to re-enable.
-const advertsEnabled = () => process.env.ADVERTS_ENABLED === 'true';
-
 const LIMITS = {
     businessName: 100, category: 80, description: 2000, address: 300,
     service: 80, services: 30, docTitle: 120, catalogName: 100, catalogDescription: 500,
@@ -484,17 +481,6 @@ router.get('/:id/badge', async (req: Request, res: Response) => {
 });
 
 /**
- * @route   POST /api/vendors/:id/badge/purchase
- * @desc    Retired: the badge is free and requires an identity document (submit-verification).
- */
-router.post('/:id/badge/purchase', authenticateUser, (_req: Request, res: Response) => {
-    res.status(410).json({
-        error: 'Verification is now free',
-        message: 'Submit an identity document from the verification screen to request your verified badge.',
-    });
-});
-
-/**
  * @route   POST /api/vendors/:id/submit-verification
  * @desc    Submit an identity document (uploaded privately) for the free verified badge.
  *          Works for vendors and clients. Never unlists an already-approved store.
@@ -706,39 +692,6 @@ router.delete('/:id/catalog/:itemId', authenticateUser, requireSelfOrAdmin('id')
     } catch (error: any) {
         console.error('Delete catalog item error:', error);
         res.status(500).json({ error: 'Failed to delete catalog item' });
-    }
-});
-
-/**
- * @route   POST /api/vendors/:id/advert-request
- * @desc    Ad boost request — disabled at launch (Option C).
- */
-router.post('/:id/advert-request', authenticateUser, requireSelfOrAdmin('id'), writeLimiter, async (req: Request, res: Response) => {
-    if (!advertsEnabled()) {
-        return res.status(403).json({ error: 'Promotions are not available yet', message: 'Post promotions are coming soon.' });
-    }
-    try {
-        const { id } = req.params;
-        const postId = str(req.body.postId, 200);
-        if (!postId) return res.status(400).json({ error: 'postId is required' });
-
-        const advertData = {
-            id: `adv_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
-            vendorId: id,
-            postId,
-            postCaption: str(req.body.postCaption, 500) || '',
-            mediaUrl: isHttpsUrl(req.body.mediaUrl) ? req.body.mediaUrl : '',
-            plan: str(req.body.plan, 80) || 'Standard Boost',
-            durationDays: Math.min(Math.max(Number(req.body.durationDays) || 7, 1), 90),
-            notes: str(req.body.notes, 500) || '',
-            status: 'pending',
-            createdAt: new Date().toISOString(),
-        };
-        await db.collection('advert_requests').doc(advertData.id).set(advertData);
-        res.status(201).json({ message: 'Advert request submitted!', advert: advertData });
-    } catch (error: any) {
-        console.error('Advert request error:', error);
-        res.status(500).json({ error: 'Failed to submit advert request' });
     }
 });
 

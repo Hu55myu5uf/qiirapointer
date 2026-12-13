@@ -53,11 +53,6 @@ import { verifiedTile, hoursTile, categoryTile, areaOf } from '../utils/profileT
 import { mainCategoryOf } from '../constants/categories';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import VendorVerificationModal from '../components/VendorVerificationModal';
-import VendorAdvertModal from '../components/VendorAdvertModal';
-
-// Paid post promotions are off at launch (Apple/Google payment rules). Turn on together with the
-// server's ADVERTS_ENABLED once promotions are sold through in-app purchase.
-const ADVERTS_ENABLED = false;
 import AddCatalogItemModal from '../components/AddCatalogItemModal';
 import { openChat } from '../navigation/openChat';
 import CategoryLabel from '../components/CategoryLabel';
@@ -145,10 +140,8 @@ export default function VendorProfileScreen({ navigation }: any) {
     const [catalogLoading, setCatalogLoading] = useState(false);
     const [addCatalogModalVisible, setAddCatalogModalVisible] = useState(false);
 
-    // Advert & KYC Modals
+    // KYC Modal
     const [verificationModalVisible, setVerificationModalVisible] = useState(false);
-    const [advertModalVisible, setAdvertModalVisible] = useState(false);
-    const [selectedPostForAdvert, setSelectedPostForAdvert] = useState<any>(null);
 
     // Comments Modal State
     const [commentsModalVisible, setCommentsModalVisible] = useState(false);
@@ -938,29 +931,7 @@ export default function VendorProfileScreen({ navigation }: any) {
                                                             ) : null}
                                                         </View>
                                                         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: SPACING.xs, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 6 }}>
-                                                            {/* Paid promotions are switched off for launch (app store payment rules) */}
-                                                            {ADVERTS_ENABLED ? (
-                                                            <TouchableOpacity
-                                                                style={{
-                                                                    flexDirection: 'row',
-                                                                    alignItems: 'center',
-                                                                    gap: 4,
-                                                                    paddingVertical: 5,
-                                                                    paddingHorizontal: 10,
-                                                                    borderRadius: BORDER_RADIUS.sm,
-                                                                    backgroundColor: 'rgba(178, 138, 69, 0.15)',
-                                                                    borderWidth: 1,
-                                                                    borderColor: '#B28A45',
-                                                                }}
-                                                                onPress={() => {
-                                                                    setSelectedPostForAdvert(post);
-                                                                    setAdvertModalVisible(true);
-                                                                }}
-                                                            >
-                                                                <Ionicons name="rocket-outline" size={14} color="#B28A45" />
-                                                                <Text style={{ fontSize: 12, fontWeight: '700', color: '#B28A45' }}>Promote / Advert 🚀</Text>
-                                                            </TouchableOpacity>
-                                                            ) : <View />}
+                                                            <View />
 
                                                             <TouchableOpacity
                                                                 style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4, paddingHorizontal: 8, borderRadius: BORDER_RADIUS.sm, backgroundColor: 'rgba(239, 68, 68, 0.1)' }}
@@ -1510,22 +1481,6 @@ export default function VendorProfileScreen({ navigation }: any) {
                         setIsVerified(false);
                     }}
                 />
-
-                {/* Vendor Advert / Boost Modal */}
-                {selectedPostForAdvert && (
-                    <VendorAdvertModal
-                        visible={advertModalVisible}
-                        onClose={() => {
-                            setAdvertModalVisible(false);
-                            setSelectedPostForAdvert(null);
-                        }}
-                        vendorId={user?.uid || ''}
-                        post={selectedPostForAdvert}
-                        onSuccess={() => {
-                            fetchVendorPosts();
-                        }}
-                    />
-                )}
 
                 {/* Add Catalog Item Modal */}
                 <AddCatalogItemModal

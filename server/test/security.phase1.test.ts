@@ -160,15 +160,15 @@ describe('passwords and registration', () => {
     });
 
     it('registration validates input and never assigns admin', async () => {
-        const weak = await api().post('/api/auth/register').send({ email: 'a@b.co', password: 'short', role: 'client', fullName: 'Ann' });
+        const weak = await api().post('/api/auth/register').send({ email: 'a@b.co', password: 'short', role: 'client', fullName: 'Ann', acceptedTerms: true });
         expect(weak.status).toBe(400);
-        const badEmail = await api().post('/api/auth/register').send({ email: 'nope', password: 'longenough1', role: 'client', fullName: 'Ann' });
+        const badEmail = await api().post('/api/auth/register').send({ email: 'nope', password: 'longenough1', role: 'client', fullName: 'Ann', acceptedTerms: true });
         expect(badEmail.status).toBe(400);
-        const admin = await api().post('/api/auth/register').send({ email: 'a@b.co', password: 'longenough1', role: 'admin', fullName: 'Ann' });
+        const admin = await api().post('/api/auth/register').send({ email: 'a@b.co', password: 'longenough1', role: 'admin', fullName: 'Ann', acceptedTerms: true });
         expect(admin.status).toBe(400);
-        const ok = await api().post('/api/auth/register').send({ email: 'a@b.co', password: 'longenough1', role: 'client', fullName: 'Ann' });
+        const ok = await api().post('/api/auth/register').send({ email: 'a@b.co', password: 'longenough1', role: 'client', fullName: 'Ann', acceptedTerms: true });
         expect(ok.status).toBe(201);
-        const dup = await api().post('/api/auth/register').send({ email: 'a@b.co', password: 'longenough1', role: 'client', fullName: 'Ann' });
+        const dup = await api().post('/api/auth/register').send({ email: 'a@b.co', password: 'longenough1', role: 'client', fullName: 'Ann', acceptedTerms: true });
         expect(dup.status).toBe(409);
     });
 

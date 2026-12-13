@@ -143,7 +143,7 @@ describe('free identity verification (Option C)', () => {
     it('badge is free and the old purchase endpoint is retired', async () => {
         await seedUser('ven', 'vendor');
         expect((await api().get('/api/vendors/badge/info')).body.badge.price).toBe(0);
-        expect((await api().post('/api/vendors/ven/badge/purchase').set('Authorization', bearer('ven'))).status).toBe(410);
+        expect((await api().post('/api/vendors/ven/badge/purchase').set('Authorization', bearer('ven'))).status).toBe(404);
     });
 
     it('requesting the badge never unlists an approved store; admin sees a short-lived link', async () => {

@@ -14,12 +14,15 @@ import { SPACING, FONT_SIZES, BORDER_RADIUS } from '../constants/theme';
 import { signInWithGoogle, signInWithApple, googleSignInAvailable, appleSignInAvailable } from '../services/oauth';
 import { useAuthStore } from '../store/authStore';
 import { auth } from '../config/firebase';
+import { noteAgreedAtSignUp } from '../constants/legal';
 
 interface SocialAuthButtonsProps {
     mode?: 'login' | 'register';
     role?: 'client' | 'vendor';
     onSuccess?: (user: any) => void;
     onError?: (error: string) => void;
+    /** Sign-up screen: whether the Terms box is ticked. Signing up needs it ticked. */
+    acceptedTerms?: boolean;
 }
 
 export default function SocialAuthButtons({
@@ -27,15 +30,26 @@ export default function SocialAuthButtons({
     role = 'client',
     onSuccess,
     onError,
+    acceptedTerms,
 }: SocialAuthButtonsProps) {
     const { colors } = useTheme();
     const { setUser, setUserRole } = useAuthStore();
     const [loadingProvider, setLoadingProvider] = useState<'google' | 'apple' | null>(null);
 
+    // On the sign-up screen the box must be ticked first
+    const termsBlocked = () => {
+        if (mode !== 'register' || acceptedTerms) return false;
+        Alert.alert('Agree to continue', 'Please tick the box to agree to the Terms of Service and Privacy Policy.');
+        return true;
+    };
+    const agreed = mode === 'register' && Boolean(acceptedTerms);
+
     const handleGoogleAuth = async () => {
+        if (termsBlocked()) return;
+        if (agreed) noteAgreedAtSignUp();
         setLoadingProvider('google');
         try {
-            const res = await signInWithGoogle(role);
+            const res = await signInWithGoogle(role, agreed);
             if (res.success && res.user) {
                 if (auth.currentUser) {
                     setUser(auth.currentUser);
@@ -55,9 +69,11 @@ export default function SocialAuthButtons({
     };
 
     const handleAppleAuth = async () => {
+        if (termsBlocked()) return;
+        if (agreed) noteAgreedAtSignUp();
         setLoadingProvider('apple');
         try {
-            const res = await signInWithApple(role);
+            const res = await signInWithApple(role, agreed);
             if (res.success && res.user) {
                 if (auth.currentUser) {
                     setUser(auth.currentUser);

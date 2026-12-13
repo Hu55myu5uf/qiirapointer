@@ -19,6 +19,7 @@ import usersRoutes from './routes/users.routes';
 import communityRoutes from './routes/community.routes';
 import listingRoutes from './routes/listing.routes';
 import eventRoutes from './routes/event.routes';
+import legalRoutes from './routes/legal.routes';
 
 // Express application (no network listener here — see index.ts). Importable by tests.
 const app: Application = express();
@@ -104,6 +105,9 @@ app.use('/api/users', usersRoutes);
 app.use('/api/communities', communityRoutes);
 app.use('/api/listings', listingRoutes);
 app.use('/api/events', eventRoutes);
+
+// Public legal pages (Google Play needs these links): /privacy, /terms, /delete-account
+app.use('/', legalRoutes);
 
 // Serve uploaded images statically with security flags
 app.use('/uploads', express.static(path.join(__dirname, '../uploads'), {
