@@ -343,6 +343,22 @@ export const eventAPI = {
     feature: (id: string, featured: boolean) => api.post(`/events/${encodeURIComponent(id)}/feature`, { featured }),
 };
 
+/** Paid promotions (admin) and the live ones the app shows. Payments only ever go to Pointer. */
+export const promotionAPI = {
+    live: (placement: string, category?: string) => api.get('/promotions/live', { params: { placement, category } }),
+    meta: () => api.get('/promotions/admin/meta'),
+    list: (state: string = 'all') => api.get('/promotions/admin', { params: { state } }),
+    get: (id: string) => api.get(`/promotions/admin/${encodeURIComponent(id)}`),
+    create: (data: any) => api.post('/promotions/admin', data),
+    update: (id: string, data: any) => api.put(`/promotions/admin/${encodeURIComponent(id)}`, data),
+    confirmPayment: (id: string, data: { method: 'bank_transfer' | 'complimentary'; amountNaira?: number; reference?: string }) =>
+        api.post(`/promotions/admin/${encodeURIComponent(id)}/confirm-payment`, data),
+    pause: (id: string) => api.post(`/promotions/admin/${encodeURIComponent(id)}/pause`),
+    resume: (id: string) => api.post(`/promotions/admin/${encodeURIComponent(id)}/resume`),
+    end: (id: string) => api.post(`/promotions/admin/${encodeURIComponent(id)}/end`),
+    cancel: (id: string, reason: string) => api.post(`/promotions/admin/${encodeURIComponent(id)}/cancel`, { reason }),
+};
+
 /** The signed-in user's Notifications page (server keeps them; see server notification.routes) */
 export const notificationAPI = {
     list: (before?: string) => api.get('/notifications', { params: before ? { before } : {} }),

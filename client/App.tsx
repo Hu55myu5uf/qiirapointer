@@ -57,6 +57,7 @@ import MyEventsScreen from './src/screens/MyEventsScreen';
 import EventManageScreen from './src/screens/EventManageScreen';
 import ScanTicketScreen from './src/screens/ScanTicketScreen';
 import AdminEventsScreen from './src/screens/AdminEventsScreen';
+import AdminPromotionsScreen from './src/screens/AdminPromotionsScreen';
 import { useNotificationStore } from './src/store/notificationStore';
 import { useFonts } from 'expo-font';
 import { Montserrat_900Black } from '@expo-google-fonts/montserrat/900Black';
@@ -936,6 +937,11 @@ function AdminDashboardStack() {
         name="AdminEvents"
         component={isGuest ? SignInRequiredScreen : AdminEventsScreen}
         options={{ title: 'Events to review' }}
+      />
+      <Stack.Screen
+        name="AdminPromotions"
+        component={isGuest ? SignInRequiredScreen : AdminPromotionsScreen}
+        options={{ title: 'Promotions' }}
       />
       <Stack.Screen
         name="Communities"

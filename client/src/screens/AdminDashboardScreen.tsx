@@ -621,6 +621,13 @@ export default function AdminDashboardScreen({ navigation }: any) {
                     </TouchableOpacity>
                     <TouchableOpacity
                         style={styles.headerButton}
+                        onPress={() => navigation?.navigate('AdminPromotions')}
+                    >
+                        <Ionicons name="megaphone-outline" size={14} color="#FFFFFF" />
+                        <Text style={styles.headerButtonText}>Promotions</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                        style={styles.headerButton}
                         onPress={() => setPasswordModalVisible(true)}
                     >
                         <Text style={styles.headerButtonText}>🔒 Password</Text>

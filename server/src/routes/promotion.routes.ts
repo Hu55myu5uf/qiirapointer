@@ -1,10 +1,10 @@
 import { Router, Request, Response } from 'express';
 import { db } from '../config/firebase';
 import { authenticateUser, requireAdmin } from '../utils/authMiddleware';
-import { decodeUpload, saveUpload, UploadError } from '../utils/fileStorage';
+import { UploadError } from '../utils/fileStorage';
 import { usableImage, getDisplayProfiles } from '../utils/profiles';
 import { isListed } from '../utils/vendors';
-import { uploadLimiter, writeLimiter } from '../utils/rateLimiter';
+import { writeLimiter } from '../utils/rateLimiter';
 import {
     PLACEMENTS, Placement, PROMOTION_TYPES, PromotionType, SUGGESTED_PRICES, PAYMENT_METHODS, MAX_DAYS,
     promotionState, promotionsEnabled, slotConflicts, withLog, invalidatePromotions, livePromotions, publicPromotion,
@@ -168,15 +168,6 @@ admin.get('/:id', async (req: Request, res: Response) => {
         const { p } = await load(String(req.params.id));
         res.json({ promotion: (await present([p]))[0] });
     } catch (e) { fail(res, e, 'Load promotion'); }
-});
-
-/** @route POST /api/promotions/admin/banner-image { imageData } — upload a banner picture */
-admin.post('/banner-image', uploadLimiter, async (req: Request, res: Response) => {
-    try {
-        const file = decodeUpload(req.body?.imageData, ['image']);
-        const saved = await saveUpload({ folder: ['promotions'], namePrefix: 'banner', file, visibility: 'public' });
-        res.json({ imageUrl: saved.url });
-    } catch (e) { fail(res, e, 'Upload banner'); }
 });
 
 /**
