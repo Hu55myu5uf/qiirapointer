@@ -41,6 +41,7 @@ import SharePostModal from '../components/SharePostModal';
 import ReportModal from '../components/ReportModal';
 import TabSwipeHandler from '../components/TabSwipeHandler';
 import ShowcaseFeed, { ShowcaseVideo, isVideoUri } from '../components/ShowcaseFeed';
+import { useLivePromotions, mergeSponsored, promoKey, SponsoredRow } from '../components/Sponsored';
 import { auth } from '../config/firebase';
 import { useAuthStore } from '../store/authStore';
 import { useCartStore } from '../store/cartStore';
@@ -197,7 +198,7 @@ export default function ExploreScreen({ navigation, route }: any) {
     const feedViewability = useRef({ itemVisiblePercentThreshold: 60, minimumViewTime: 150 }).current;
     const onFeedViewable = useRef(({ viewableItems }: { viewableItems: Array<{ item: any; isViewable: boolean }> }) => {
         const first = viewableItems.find(v => v.isViewable && v.item?.id);
-        setPlayingPostId(first ? first.item.id : null);
+        setPlayingPostId(first ? promoKey(first.item) : null);
     }).current;
 
     const [activeTab, setActiveTab] = useState<'feed' | 'reels'>('feed');
@@ -466,6 +467,13 @@ export default function ExploreScreen({ navigation, route }: any) {
         );
     });
 
+    // Paid promotions (none while switched off): sponsored posts in the feed, videos in Showcase.
+    // Not mixed into search results.
+    const feedPromos = useLivePromotions('feed', undefined, activeTab === 'feed');
+    const showcasePromos = useLivePromotions('showcase', undefined, activeTab === 'reels');
+    const listedPosts = searchQuery ? filteredPosts
+        : mergeSponsored(filteredPosts, activeTab === 'reels' ? showcasePromos : feedPromos);
+
     // The + in the top bar: a small menu instead of a big "Share an experience" card in the feed
     const [createMenuVisible, setCreateMenuVisible] = useState(false);
     const createOptions: Array<{ key: string; icon: any; color: string; title: string; hint: string; onPress: () => void }> = [
@@ -547,6 +555,7 @@ export default function ExploreScreen({ navigation, route }: any) {
 
         return (
             <View style={[styles.postCard, isClientPost && styles.clientPostCard]}>
+                {item.__promotion ? <SponsoredRow promo={item.__promotion} /> : null}
                 {/* Header */}
                 <View style={styles.postHeader}>
                     {isClientPost ? (
@@ -661,7 +670,7 @@ export default function ExploreScreen({ navigation, route }: any) {
                         item={item}
                         colors={colors}
                         styles={styles}
-                        isActive={item.id === playingPostId && isScreenFocused && activeTab === 'feed'}
+                        isActive={promoKey(item) === playingPostId && isScreenFocused && activeTab === 'feed'}
                         muted={feedMuted}
                         onToggleMute={() => setFeedMuted(m => !m)}
                     />
@@ -945,7 +954,7 @@ export default function ExploreScreen({ navigation, route }: any) {
                 </View>
             ) : activeTab === 'reels' ? (
                 <ShowcaseFeed
-                    posts={filteredPosts}
+                    posts={listedPosts}
                     isFocused={isScreenFocused}
                     onLike={handleLike}
                     onComment={handleOpenComments}
@@ -983,8 +992,8 @@ export default function ExploreScreen({ navigation, route }: any) {
                 />
             ) : (
                 <FlashList
-                    data={filteredPosts}
-                    keyExtractor={(item) => item.id}
+                    data={listedPosts}
+                    keyExtractor={promoKey}
                     renderItem={renderPostItem}
                     extraData={`${playingPostId}|${feedMuted}|${isScreenFocused}`}
                     viewabilityConfig={feedViewability}

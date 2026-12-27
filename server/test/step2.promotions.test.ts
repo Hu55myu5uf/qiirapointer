@@ -198,3 +198,54 @@ describe('promotions: what the app sees', () => {
         expect((await api().get('/api/promotions/live?placement=feed')).body.promotions).toHaveLength(0);
     });
 });
+
+describe('promotions: shown with their items (step 4)', () => {
+    beforeEach(() => { process.env.PROMOTIONS_ENABLED = 'yes'; });
+
+    it('sponsored posts come with the post to draw; deleted or blocked ones are left out', async () => {
+        await createPaid({ type: 'post', placement: 'feed', targetId: 'post1', startAt: iso(0), endAt: iso(7) });
+        const res = await api().get('/api/promotions/live?placement=feed');
+        expect(res.body.promotions[0].item).toMatchObject({ id: 'post1', caption: 'Fresh bread daily', vendorName: 'Mama Bakery' });
+        expect(res.body.promotions[0].item.likedBy).toBeUndefined();
+
+        await fakeDb.collection('users').doc('user1').update({ blockedUserIds: ['shop1'] });
+        const blocked = await api().get('/api/promotions/live?placement=feed').set('Authorization', bearer('user1'));
+        expect(blocked.body.promotions).toHaveLength(0);
+
+        await fakeDb.collection('posts').doc('post1').delete();
+        invalidatePromotions();
+        expect((await api().get('/api/promotions/live?placement=feed')).body.promotions).toHaveLength(0);
+    });
+
+    it('top-of-Explore: a category view shows its own and general ones; the general view only general ones', async () => {
+        await createPaid({ type: 'vendor', placement: 'explore_top', targetId: 'shop1', category: 'Food', startAt: iso(0), endAt: iso(7) });
+        await createPaid({ type: 'vendor', placement: 'explore_top', targetId: 'shop1', startAt: iso(0), endAt: iso(7) });
+        const general = await api().get('/api/promotions/live?placement=explore_top');
+        const food = await api().get('/api/promotions/live?placement=explore_top&category=Food');
+        const fashion = await api().get('/api/promotions/live?placement=explore_top&category=Fashion');
+        expect(general.body.promotions).toHaveLength(1);
+        expect(food.body.promotions).toHaveLength(2);
+        expect(fashion.body.promotions).toHaveLength(1);
+        expect(food.body.promotions[0].item.businessName).toBe('Mama Bakery');
+    });
+
+    it('a featured-event promotion makes the event featured in the Events list while it runs', async () => {
+        const event = { title: 'Lagos Food Fair', status: 'approved', organiserId: 'shop1', category: 'Community Events', startAt: iso(5), endAt: iso(6), ticketTypes: [] };
+        await fakeDb.collection('events').doc('ev1').set(event);
+        expect((await api().get('/api/events?featured=1')).body.events).toHaveLength(0);
+        await createPaid({ type: 'event', placement: 'events_featured', targetId: 'ev1', startAt: iso(0), endAt: iso(4) });
+        const res = await api().get('/api/events?featured=1');
+        expect(res.body.events.map((e: any) => e.id)).toEqual(['ev1']);
+        expect(res.body.events[0].featured).toBe(true);
+
+        delete process.env.PROMOTIONS_ENABLED;
+        invalidatePromotions();
+        expect((await api().get('/api/events?featured=1')).body.events).toHaveLength(0);
+    });
+
+    it('banners come with their picture and title', async () => {
+        await createPaid({ type: 'banner', placement: 'home_banner', title: 'Weekend sale', imageUrl: 'https://cdn.example/b.jpg', link: { kind: 'vendor', id: 'shop1' }, startAt: iso(0), endAt: iso(7) });
+        const res = await api().get('/api/promotions/live?placement=home_banner');
+        expect(res.body.promotions[0]).toMatchObject({ title: 'Weekend sale', imageUrl: 'https://cdn.example/b.jpg', link: { kind: 'vendor', id: 'shop1' } });
+    });
+});

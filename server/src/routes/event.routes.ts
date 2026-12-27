@@ -5,6 +5,7 @@ import { db, FieldValue } from '../config/firebase';
 import { authenticateUser, optionalAuthenticateUser } from '../utils/authMiddleware';
 import { writeLimiter } from '../utils/rateLimiter';
 import { getDisplayProfiles, usableImage } from '../utils/profiles';
+import { livePromotions } from '../utils/promotions';
 import { uidForUsername } from '../utils/usernames';
 import { createNotification } from '../utils/notifications';
 import { notifyUser } from '../utils/pushNotifications';
@@ -324,6 +325,9 @@ router.get('/', optionalAuthenticateUser, async (req: Request, res: Response) =>
         if (price === 'free') list = list.filter(e => (e.ticketTypes || []).every((t: any) => !t.price));
         if (price === 'paid') list = list.filter(e => (e.ticketTypes || []).some((t: any) => t.price > 0));
         if (state) list = list.filter(e => String(e.state || '').toLowerCase().includes(state) || String(e.city || '').toLowerCase().includes(state));
+        // Paid "featured event" promotions count as featured while they run (none while switched off)
+        const promoted = new Set((await livePromotions('events_featured')).map(p => p.targetId));
+        if (promoted.size) list = list.map(e => promoted.has(e.id) ? { ...e, featured: true } : e);
         if (req.query.featured === '1') list = list.filter(e => e.featured);
         if (q) list = list.filter(e => String(e.titleLower || '').includes(q) || String(e.category).toLowerCase().includes(q) || String(e.venueName || '').toLowerCase().includes(q));
         if (when) {

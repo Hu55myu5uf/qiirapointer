@@ -37,6 +37,8 @@ import CallOptionModal from '../components/CallOptionModal';
 import TabSwipeHandler from '../components/TabSwipeHandler';
 import { openChat } from '../navigation/openChat';
 import { POPULAR_CATEGORIES, mainCategoryOf } from '../constants/categories';
+import { useLivePromotions, promoKey, SponsoredRow } from '../components/Sponsored';
+import { PromoBanners, FeaturedVendorsRow } from '../components/PromotedSections';
 
 // Haversine formula to calculate distance between two coordinates in km
 function calculateDistance(lat1: number, lon1: number, lat2: number, lon2: number): number {
@@ -473,7 +475,40 @@ export default function HomeScreen({ navigation }: any) {
         setVendors(filteredVendors);
     }, [allVendors, selectedCategory, minRating, sortBy, userLocation]);
 
+    // Paid promotions (none while switched off): banners, featured vendors, and up to 3 sponsored
+    // stores at the top of the list. Not mixed into search results.
+    const browsing = !debouncedSearch;
+    const homeBanners = useLivePromotions('home_banner', undefined, browsing && !selectedCategory);
+    const categoryBanners = useLivePromotions('category_banner', selectedCategory || undefined, browsing && Boolean(selectedCategory));
+    const featuredVendors = useLivePromotions('featured_vendors', undefined, browsing && !selectedCategory);
+    const topVendors = useLivePromotions('explore_top', selectedCategory || undefined, browsing);
+    const listedVendors = useMemo(() => (browsing && topVendors.length
+        ? [...topVendors.slice(0, 3).map(p => ({ ...p.item, __promotion: p })), ...vendors]
+        : vendors), [browsing, topVendors, vendors]);
+    const promoHeader = (homeBanners.length || categoryBanners.length || featuredVendors.length) ? (
+        <View>
+            <PromoBanners promos={selectedCategory ? categoryBanners : homeBanners} navigation={navigation} />
+            <FeaturedVendorsRow promos={featuredVendors} navigation={navigation} />
+        </View>
+    ) : null;
+
     const renderVendorCard = ({ item }: { item: Vendor }) => {
+        if ((item as any).__promotion) {
+            return (
+                <View>
+                    <SponsoredRow promo={(item as any).__promotion} />
+                    <SwipeableVendorCard
+                        item={item}
+                        colors={colors}
+                        styles={styles}
+                        navigation={navigation}
+                        favoriteIds={favoriteIds}
+                        toggleFavorite={toggleFavorite}
+                        onCallPress={() => setActiveCallVendor(item)}
+                    />
+                </View>
+            );
+        }
         return (
             <SwipeableVendorCard
                 key={item.id || (item as any).uid}
@@ -627,9 +662,10 @@ export default function HomeScreen({ navigation }: any) {
             ) : (
                 <View style={styles.listColumn}>
                     <FlashList
-                        data={vendors}
-                        keyExtractor={(item) => item.id}
+                        data={listedVendors}
+                        keyExtractor={promoKey}
                         renderItem={renderVendorCard}
+                        ListHeaderComponent={promoHeader}
                         contentContainerStyle={{ ...styles.listContent, paddingTop: collapsible.height + SPACING.sm }}
                         onScroll={collapsible.onScroll}
                         scrollEventThrottle={16}

@@ -1,8 +1,10 @@
 import { Router, Request, Response } from 'express';
 import { db } from '../config/firebase';
-import { authenticateUser, requireAdmin } from '../utils/authMiddleware';
+import { authenticateUser, requireAdmin, optionalAuthenticateUser } from '../utils/authMiddleware';
+import { presentPost, isDisplayable } from './post.routes';
+import { getApprovedVendors } from '../utils/vendors';
 import { UploadError } from '../utils/fileStorage';
-import { usableImage, getDisplayProfiles } from '../utils/profiles';
+import { usableImage, getDisplayProfiles, getDisplayProfile } from '../utils/profiles';
 import { isListed } from '../utils/vendors';
 import { writeLimiter } from '../utils/rateLimiter';
 import {
@@ -120,15 +122,56 @@ async function present(list: any[]) {
 // ------------------------------------------------------------------ public
 
 /**
- * @route   GET /api/promotions/live?placement=&category=
- * @desc    Live promotions for one place in the app. Always empty while switched off.
+ * Attach what the app needs to draw each promotion (the post, store or event), dropping any whose
+ * item is gone or hidden from this viewer (deleted, unlisted, suspended, blocked).
  */
-router.get('/live', async (req: Request, res: Response) => {
+async function withItems(list: any[], viewerId?: string) {
+    if (!list.length) return [];
+    const blocked = new Set(viewerId ? (await getDisplayProfile(viewerId)).blockedUserIds : []);
+    const postIds = list.filter(p => p.type === 'post' || p.type === 'showcase').map(p => p.targetId);
+    const eventIds = list.filter(p => p.type === 'event').map(p => p.targetId);
+    const [postDocs, eventDocs, vendors] = await Promise.all([
+        Promise.all(postIds.map(id => db.collection('posts').doc(id).get())),
+        Promise.all(eventIds.map(id => db.collection('events').doc(id).get())),
+        list.some(p => p.type === 'vendor') ? getApprovedVendors() : Promise.resolve([] as any[]),
+    ]);
+    const posts = new Map(postDocs.filter(d => d.exists).map(d => [d.id, { id: d.id, ...(d.data() as any) }]));
+    const events = new Map(eventDocs.filter(d => d.exists).map(d => [d.id, { id: d.id, ...(d.data() as any) }]));
+    const people = await getDisplayProfiles([...posts.values()].map((p: any) => p.authorId || p.vendorId));
+
+    const out: any[] = [];
+    for (const promo of list) {
+        if (promo.vendorId && blocked.has(promo.vendorId)) continue;
+        let item: any = null;
+        if (promo.type === 'post' || promo.type === 'showcase') {
+            const p: any = posts.get(promo.targetId);
+            if (p && isDisplayable(p) && !blocked.has(p.authorId) && !blocked.has(p.vendorId)) item = presentPost(p, viewerId, people);
+        } else if (promo.type === 'vendor') {
+            item = vendors.find((v: any) => v.id === promo.targetId) || null;
+        } else if (promo.type === 'event') {
+            const e: any = events.get(promo.targetId);
+            if (e && e.status === 'approved' && Date.parse(e.endAt) > Date.now()) {
+                item = { id: e.id, title: e.title, bannerUrl: usableImage(e.bannerUrl) || null, startAt: e.startAt, endAt: e.endAt, category: e.category };
+            }
+        } else {
+            item = { title: promo.title, imageUrl: promo.imageUrl };
+        }
+        if (item) out.push({ ...publicPromotion(promo), item });
+    }
+    return out;
+}
+
+/**
+ * @route   GET /api/promotions/live?placement=&category=
+ * @desc    Live promotions for one place in the app, each with the item to show. Always empty
+ *          while switched off.
+ */
+router.get('/live', optionalAuthenticateUser, async (req: Request, res: Response) => {
     try {
         const placement = req.query.placement;
         if (!isPlacement(placement)) return res.status(400).json({ error: 'Unknown placement' });
         const category = str(req.query.category, 100) || undefined;
-        const items = (await livePromotions(placement, category)).map(publicPromotion);
+        const items = await withItems(await livePromotions(placement, category), req.user?.uid);
         res.json({ promotions: items, enabled: promotionsEnabled() });
     } catch (e) { fail(res, e, 'Load promotions'); }
 });

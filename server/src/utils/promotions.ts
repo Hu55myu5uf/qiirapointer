@@ -126,7 +126,9 @@ export async function livePromotions(placement: Placement, category?: string): P
     const cfg = PLACEMENTS[placement];
     const list = (await approvedPromotions()).filter(p =>
         p.placement === placement && isLive(p, now) &&
-        (!cfg.perCategory || !category || (p.category || '') === category || !p.category));
+        // Per-category places: a category view shows its own and the all-categories ones;
+        // the all-categories view shows only those without a category
+        (!cfg.perCategory || (category ? (!p.category || p.category === category) : !p.category)));
     // Fair rotation: a different order on each request
     for (let i = list.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));

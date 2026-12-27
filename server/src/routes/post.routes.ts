@@ -39,7 +39,7 @@ function matchesCategory(post: any, wanted: string) {
  * Shape a stored post for the app: live author name/photo/badge, the viewer's like state, and no
  * private fields (who liked it). Dead image links from the old server disk are dropped.
  */
-function presentPost(p: any, viewerId: string | undefined, people: Map<string, any>) {
+export function presentPost(p: any, viewerId: string | undefined, people: Map<string, any>) {
     const { likedBy, ...rest } = p;
     const author = people.get(p.authorId || p.vendorId);
     const media: string[] = (Array.isArray(p.mediaUrls) && p.mediaUrls.length ? p.mediaUrls : [p.mediaUrl])
@@ -65,7 +65,7 @@ function presentPost(p: any, viewerId: string | undefined, people: Map<string, a
  * Business posts and reels are only shown if at least one photo/video still works
  * (some older uploads were lost from the old server disk). Community posts may be text-only.
  */
-function isDisplayable(p: any): boolean {
+export function isDisplayable(p: any): boolean {
     if (p.type === 'community' || p.authorType === 'client') return true;
     const media = (Array.isArray(p.mediaUrls) && p.mediaUrls.length ? p.mediaUrls : [p.mediaUrl]);
     return media.some((u: any) => Boolean(usableImage(u)));

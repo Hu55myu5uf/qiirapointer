@@ -84,6 +84,7 @@ import { useTheme } from '../context/ThemeContext';
 import { SPACING, FONT_SIZES, BORDER_RADIUS } from '../constants/theme';
 import { VerificationBadgeInline } from './VerificationBadge';
 import { PLACEHOLDER_AVATARS } from '../assets';
+import { SponsoredTag, promoKey } from './Sponsored';
 import { subCategoryOf, mainCategoryOf } from '../constants/categories';
 
 // Initial guess only; the real size comes from onLayout (and updates on rotation / split screen)
@@ -246,11 +247,12 @@ function ShowcaseItemCard({
             )}
 
             {/* Top Showcase indicator */}
-            <View style={styles.topBadgeRow} pointerEvents="none">
-                <View style={styles.showcaseLiveBadge}>
+            <View style={[styles.topBadgeRow, { flexDirection: 'row', alignItems: 'center', gap: 8 }]} pointerEvents="box-none">
+                <View style={styles.showcaseLiveBadge} pointerEvents="none">
                     <Ionicons name="film-outline" size={13} color="#FFFFFF" />
                     <Text style={styles.showcaseLiveBadgeText}>POINTER SHOWCASE</Text>
                 </View>
+                {item.__promotion ? <SponsoredTag promo={item.__promotion} light /> : null}
             </View>
 
             {/* Right Side Action Column */}
@@ -496,7 +498,7 @@ export default function ShowcaseFeed({
             <FlatList
                 ref={listRef}
                 data={showcasePosts}
-                keyExtractor={(item) => item.id}
+                keyExtractor={promoKey}
                 renderItem={({ item, index }) => (
                     <ShowcaseItemCard
                         item={item}
