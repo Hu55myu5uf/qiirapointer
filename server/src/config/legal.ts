@@ -20,3 +20,11 @@ export function legalContact() {
     const email = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(rawEmail) ? rawEmail : null;
     return { name, email };
 }
+
+/**
+ * While older app versions (which have no "I agree" box) are still in use, sign-up without any
+ * answer is allowed: no agreement is recorded and the app asks once the user has the update.
+ * Set REQUIRE_TERMS_AT_SIGNUP=yes on the server once everyone has updated, to refuse those.
+ * A sent answer that is not exactly true is always refused.
+ */
+export const requireTermsAtSignUp = () => (process.env.REQUIRE_TERMS_AT_SIGNUP || '').trim().toLowerCase() === 'yes';

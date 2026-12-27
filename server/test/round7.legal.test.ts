@@ -34,15 +34,28 @@ describe('agreeing to the terms', () => {
     const form = { email: 'new@user.com', password: 'password123', role: 'client', fullName: 'New User' };
 
     it('sign-up needs the box ticked and records the version agreed to', async () => {
-        const missing = await api().post('/api/auth/register').send(form);
-        expect(missing.status).toBe(400);
-        expect(missing.body.error).toMatch(/Terms/);
+        process.env.REQUIRE_TERMS_AT_SIGNUP = 'yes';
+        try {
+            const missing = await api().post('/api/auth/register').send(form);
+            expect(missing.status).toBe(400);
+            expect(missing.body.error).toMatch(/Terms/);
+        } finally {
+            delete process.env.REQUIRE_TERMS_AT_SIGNUP;
+        }
 
         const ok = await api().post('/api/auth/register').send({ ...form, acceptedTerms: true });
         expect(ok.status).toBe(201);
         const user = (await fakeDb.collection('users').doc(ok.body.user.uid).get()).data()!;
         expect(user.termsVersion).toBe(LEGAL_VERSION);
         expect(typeof user.termsAcceptedAt).toBe('string');
+    });
+
+    it('older apps that send no answer can still sign up, with no agreement recorded', async () => {
+        const res = await api().post('/api/auth/register').send({ ...form, email: 'old@app.com' });
+        expect(res.status).toBe(201);
+        const user = (await fakeDb.collection('users').doc(res.body.user.uid).get()).data()!;
+        expect(user.termsVersion).toBeUndefined();
+        expect(user.termsAcceptedAt).toBeUndefined();
     });
 
     it('a string "true" does not count as agreeing', async () => {

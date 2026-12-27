@@ -7,7 +7,7 @@ import { ensureUsername } from '../utils/usernames';
 import { checkFieldLock } from '../utils/fieldLocks';
 import { clearProfileCache } from '../utils/profiles';
 import { verificationState } from '../utils/vendors';
-import { LEGAL_VERSION } from '../config/legal';
+import { LEGAL_VERSION, requireTermsAtSignUp } from '../config/legal';
 
 const router = Router();
 
@@ -171,8 +171,10 @@ router.post('/register', authLimiter, async (req: Request, res: Response) => {
             return res.status(400).json({ error: 'Invalid phone number' });
         }
 
-        // Checked last, so the form's other mistakes are reported first
-        if (acceptedTerms !== true) {
+        // Checked last, so the form's other mistakes are reported first. Older app versions send
+        // nothing: allowed (no agreement recorded, the app asks later) until REQUIRE_TERMS_AT_SIGNUP=yes.
+        const agreed = acceptedTerms === true;
+        if (!agreed && (acceptedTerms !== undefined || requireTermsAtSignUp())) {
             return res.status(400).json({ error: 'Please agree to the Terms of Service and Privacy Policy' });
         }
 
@@ -205,8 +207,7 @@ router.post('/register', authLimiter, async (req: Request, res: Response) => {
                 role,
                 isVerified: false,
                 isSuspended: false,
-                termsVersion: LEGAL_VERSION,
-                termsAcceptedAt: now,
+                ...(agreed ? { termsVersion: LEGAL_VERSION, termsAcceptedAt: now } : {}),
                 createdAt: now,
                 updatedAt: now,
             });
