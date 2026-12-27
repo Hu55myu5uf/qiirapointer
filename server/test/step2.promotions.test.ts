@@ -249,3 +249,30 @@ describe('promotions: shown with their items (step 4)', () => {
         expect(res.body.promotions[0]).toMatchObject({ title: 'Weekend sale', imageUrl: 'https://cdn.example/b.jpg', link: { kind: 'vendor', id: 'shop1' } });
     });
 });
+
+describe('promotions: views and taps (step 6)', () => {
+    it('counts views and taps for live promotions only, per day too', async () => {
+        process.env.PROMOTIONS_ENABLED = 'yes';
+        const { id } = await createPaid({ type: 'post', placement: 'feed', targetId: 'post1', startAt: iso(0), endAt: iso(7) });
+        const scheduled = await createPaid({ type: 'post', placement: 'feed', targetId: 'post1', startAt: iso(2), endAt: iso(7) });
+
+        const res = await api().post('/api/promotions/track').send({ seen: [id, id, scheduled.id, 'nope'], taps: [id] });
+        expect(res.status).toBe(200);
+        expect(res.body.counted).toBe(1);
+        await api().post('/api/promotions/track').send({ seen: [id] });
+
+        const p = (await api().get(`/api/promotions/admin/${id}`).set('Authorization', admin())).body.promotion;
+        expect(p.impressions).toBe(2);
+        expect(p.taps).toBe(1);
+        const day = new Date().toISOString().slice(0, 10);
+        expect(p.daily[day]).toEqual({ seen: 2, taps: 1 });
+        const s = (await api().get(`/api/promotions/admin/${scheduled.id}`).set('Authorization', admin())).body.promotion;
+        expect(s.impressions).toBe(0);
+    });
+
+    it('nothing is counted while switched off, and junk is ignored', async () => {
+        const { id } = await createPaid({ type: 'post', placement: 'feed', targetId: 'post1', startAt: iso(0), endAt: iso(7) });
+        expect((await api().post('/api/promotions/track').send({ seen: [id] })).body.counted).toBe(0);
+        expect((await api().post('/api/promotions/track').send({ seen: 'x', taps: [{ a: 1 }] })).body.counted).toBe(0);
+    });
+});

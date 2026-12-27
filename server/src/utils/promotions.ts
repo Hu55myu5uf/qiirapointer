@@ -119,6 +119,13 @@ async function approvedPromotions(): Promise<any[]> {
     return items;
 }
 
+/** Whether an id is a promotion that is live right now (from the cache; no extra reads). */
+export async function isLivePromotionId(id: string): Promise<boolean> {
+    if (!promotionsEnabled()) return false;
+    const now = Date.now();
+    return (await approvedPromotions()).some(p => p.id === id && isLive(p, now));
+}
+
 /** Live promotions for a placement (and category, where it matters). Empty while switched off. */
 export async function livePromotions(placement: Placement, category?: string): Promise<any[]> {
     if (!promotionsEnabled()) return [];

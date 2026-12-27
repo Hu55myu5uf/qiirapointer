@@ -1,15 +1,15 @@
 import { Router, Request, Response } from 'express';
-import { db } from '../config/firebase';
+import { db, FieldValue } from '../config/firebase';
 import { authenticateUser, requireAdmin, optionalAuthenticateUser } from '../utils/authMiddleware';
 import { presentPost, isDisplayable } from './post.routes';
 import { getApprovedVendors } from '../utils/vendors';
 import { UploadError } from '../utils/fileStorage';
 import { usableImage, getDisplayProfiles, getDisplayProfile } from '../utils/profiles';
 import { isListed } from '../utils/vendors';
-import { writeLimiter } from '../utils/rateLimiter';
+import { writeLimiter, rateLimiter } from '../utils/rateLimiter';
 import {
     PLACEMENTS, Placement, PROMOTION_TYPES, PromotionType, SUGGESTED_PRICES, PAYMENT_METHODS, MAX_DAYS,
-    promotionState, promotionsEnabled, slotConflicts, withLog, invalidatePromotions, livePromotions, publicPromotion,
+    promotionState, promotionsEnabled, slotConflicts, withLog, invalidatePromotions, livePromotions, publicPromotion, isLivePromotionId,
 } from '../utils/promotions';
 
 const router = Router();
@@ -174,6 +174,38 @@ router.get('/live', optionalAuthenticateUser, async (req: Request, res: Response
         const items = await withItems(await livePromotions(placement, category), req.user?.uid);
         res.json({ promotions: items, enabled: promotionsEnabled() });
     } catch (e) { fail(res, e, 'Load promotions'); }
+});
+
+const trackLimiter = rateLimiter(60 * 1000, 30, 'Too many requests.');
+const MAX_TRACKED = 30;
+
+/**
+ * @route   POST /api/promotions/track { seen: [ids], taps: [ids] }
+ * @desc    The app reports which promotions were shown and tapped (each once per app session), for
+ *          the vendor's report. Only live promotions are counted; anything else is ignored.
+ */
+router.post('/track', trackLimiter, async (req: Request, res: Response) => {
+    try {
+        const ids = (v: unknown) => [...new Set((Array.isArray(v) ? v : []).filter(x => typeof x === 'string' && x.length <= 64))].slice(0, MAX_TRACKED) as string[];
+        const seen = ids(req.body?.seen), taps = ids(req.body?.taps);
+        const day = new Date().toISOString().slice(0, 10);
+        const counts = new Map<string, { seen: number; taps: number }>();
+        for (const id of seen) counts.set(id, { seen: 1, taps: 0 });
+        for (const id of taps) counts.set(id, { seen: counts.get(id)?.seen || 0, taps: 1 });
+
+        const batch = db.batch();
+        let writes = 0;
+        for (const [id, c] of counts) {
+            if (!(await isLivePromotionId(id))) continue;
+            const update: Record<string, any> = {};
+            if (c.seen) { update.impressions = FieldValue.increment(1); update[`daily.${day}.seen`] = FieldValue.increment(1); }
+            if (c.taps) { update.taps = FieldValue.increment(1); update[`daily.${day}.taps`] = FieldValue.increment(1); }
+            batch.update(db.collection('promotions').doc(id), update);
+            writes++;
+        }
+        if (writes) await batch.commit();
+        res.json({ counted: writes });
+    } catch (e) { fail(res, e, 'Record promotion views'); }
 });
 
 // ------------------------------------------------------------------ admin

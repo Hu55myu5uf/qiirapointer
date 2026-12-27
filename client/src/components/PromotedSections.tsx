@@ -2,11 +2,12 @@ import React, { useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, useWindowDimensions } from 'react-native';
 import { Image } from './CachedImage';
 import { useTheme } from '../context/ThemeContext';
-import { SponsoredTag } from './Sponsored';
+import { SponsoredTag, trackTap } from './Sponsored';
 import { CONTENT_MAX_WIDTH, SPACING } from '../constants/theme';
 
 /** Where tapping a banner goes: a store or an event, or nowhere. */
 function openBanner(navigation: any, promo: any) {
+    trackTap(promo.id);
     const link = promo.link;
     if (link?.kind === 'vendor' && link.id) navigation.navigate('VendorDetails', { vendorId: link.id });
     else if (link?.kind === 'event' && link.id) navigation.navigate('EventDetail', { eventId: link.id });
@@ -67,7 +68,7 @@ export function FeaturedVendorsRow({ promos, navigation }: { promos: any[]; navi
                     const v = p.item || {};
                     return (
                         <TouchableOpacity key={p.id} style={styles.vendorCard} activeOpacity={0.85}
-                            onPress={() => navigation.navigate('VendorDetails', { vendorId: v.id })} accessibilityRole="button">
+                            onPress={() => { trackTap(p.id); navigation.navigate('VendorDetails', { vendorId: v.id }); }} accessibilityRole="button">
                             {v.businessImage ? <Image source={{ uri: v.businessImage }} style={styles.vendorImg} resizeMode="cover" />
                                 : <View style={[styles.vendorImg, { backgroundColor: colors.surfaceLight }]} />}
                             <View style={{ padding: 8, gap: 3 }}>

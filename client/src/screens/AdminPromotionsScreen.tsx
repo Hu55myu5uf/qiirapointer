@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, TextInput, RefreshControl,
-    Modal, Platform, KeyboardAvoidingView,
+    Modal, Platform, KeyboardAvoidingView, Share,
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect } from '@react-navigation/native';
@@ -54,6 +54,28 @@ const shortDate = (iso: string) => {
     const d = new Date(iso);
     return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 };
+/** A short report to send to the vendor (WhatsApp, email, …). */
+function reportText(p: any) {
+    const seen = Number(p.impressions) || 0, taps = Number(p.taps) || 0;
+    const rate = seen ? `${((taps / seen) * 100).toFixed(1)}%` : '0%';
+    const days = Object.entries(p.daily || {}).sort(([a], [b]) => a.localeCompare(b))
+        .map(([d, v]: any) => `${d}: ${v.seen || 0} views, ${v.taps || 0} taps`);
+    return [
+        `Pointer promotion report`,
+        `${p.placementLabel}${p.category ? ` (${p.category})` : ''}`,
+        p.target?.title ? `Promoted: ${p.target.title}` : null,
+        p.vendorName ? `For: ${p.vendorName}` : null,
+        `Dates: ${shortDate(p.startAt)} – ${shortDate(p.endAt)}`,
+        ``,
+        `Views: ${seen.toLocaleString('en-NG')}`,
+        `Taps: ${taps.toLocaleString('en-NG')}`,
+        `Tap rate: ${rate}`,
+        ...(days.length ? ['', 'By day:', ...days] : []),
+        ``,
+        `Views and taps are counted once per person per app visit.`,
+    ].filter(x => x !== null).join('\n');
+}
+
 const startOfDay = (d: Date) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
 
 /** Rate-card price for a number of days (7-day and 30-day prices, in between pro rata). */
@@ -193,6 +215,12 @@ export default function AdminPromotionsScreen({ navigation }: any) {
                                 <Text style={styles.muted}>
                                     {p.payment ? (p.payment.method === 'complimentary' ? 'Complimentary' : `Paid ${naira(p.payment.amountNaira)} · ${p.payment.reference || ''}`) : `Price ${naira(p.price)} · not paid yet`}
                                 </Text>
+                                {p.state !== 'awaiting_payment' && p.state !== 'cancelled' ? (
+                                    <Text style={styles.stats}>
+                                        {(Number(p.impressions) || 0).toLocaleString('en-NG')} views · {(Number(p.taps) || 0).toLocaleString('en-NG')} taps
+                                        {p.impressions ? ` · ${((Number(p.taps) || 0) / Number(p.impressions) * 100).toFixed(1)}% tap rate` : ''}
+                                    </Text>
+                                ) : null}
                                 {p.notes ? <Text style={styles.notes} numberOfLines={3}>{p.notes}</Text> : null}
                             </View>
                         </View>
@@ -217,6 +245,9 @@ export default function AdminPromotionsScreen({ navigation }: any) {
                                     <Action label="Resume" icon="play-circle-outline" color={colors.success} onPress={() => act(p.id, () => promotionAPI.resume(p.id), 'Resumed')} styles={styles} busy={busy === p.id} />
                                     <Action label="End now" icon="stop-circle-outline" color={colors.error} onPress={() => act(p.id, () => promotionAPI.end(p.id), 'Ended')} styles={styles} />
                                 </>
+                            ) : null}
+                            {['live', 'paused', 'ended'].includes(p.state) ? (
+                                <Action label="Share report" icon="share-outline" onPress={() => Share.share({ message: reportText(p) }).catch(() => {})} styles={styles} />
                             ) : null}
                             <Action label={openLog === p.id ? 'Hide history' : 'History'} icon="list-outline" onPress={() => setOpenLog(openLog === p.id ? null : p.id)} styles={styles} />
                         </View>
@@ -682,6 +713,7 @@ const getStyles = (colors: any) => StyleSheet.create({
     title: { fontSize: FONT_SIZES.md, fontWeight: '800', color: colors.textPrimary },
     muted: { fontSize: 12, color: colors.textSecondary },
     notes: { fontSize: 12, color: colors.textSecondary, fontStyle: 'italic' },
+    stats: { fontSize: 12, fontWeight: '800', color: colors.textPrimary, marginTop: 2 },
     actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
     action: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 10, borderWidth: 1, borderColor: colors.border },
     actionText: { fontSize: 12, fontWeight: '800', color: colors.textPrimary },

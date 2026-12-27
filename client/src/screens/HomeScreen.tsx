@@ -37,7 +37,7 @@ import CallOptionModal from '../components/CallOptionModal';
 import TabSwipeHandler from '../components/TabSwipeHandler';
 import { openChat } from '../navigation/openChat';
 import { POPULAR_CATEGORIES, mainCategoryOf } from '../constants/categories';
-import { useLivePromotions, promoKey, SponsoredRow } from '../components/Sponsored';
+import { useLivePromotions, promoKey, SponsoredRow, PromoTapArea } from '../components/Sponsored';
 import { PromoBanners, FeaturedVendorsRow } from '../components/PromotedSections';
 
 // Haversine formula to calculate distance between two coordinates in km
@@ -495,7 +495,7 @@ export default function HomeScreen({ navigation }: any) {
     const renderVendorCard = ({ item }: { item: Vendor }) => {
         if ((item as any).__promotion) {
             return (
-                <View>
+                <PromoTapArea promo={(item as any).__promotion}>
                     <SponsoredRow promo={(item as any).__promotion} />
                     <SwipeableVendorCard
                         item={item}
@@ -506,7 +506,7 @@ export default function HomeScreen({ navigation }: any) {
                         toggleFavorite={toggleFavorite}
                         onCallPress={() => setActiveCallVendor(item)}
                     />
-                </View>
+                </PromoTapArea>
             );
         }
         return (

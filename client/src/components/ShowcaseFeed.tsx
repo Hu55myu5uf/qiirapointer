@@ -84,7 +84,7 @@ import { useTheme } from '../context/ThemeContext';
 import { SPACING, FONT_SIZES, BORDER_RADIUS } from '../constants/theme';
 import { VerificationBadgeInline } from './VerificationBadge';
 import { PLACEHOLDER_AVATARS } from '../assets';
-import { SponsoredTag, promoKey } from './Sponsored';
+import { SponsoredTag, promoKey, PromoTapArea } from './Sponsored';
 import { subCategoryOf, mainCategoryOf } from '../constants/categories';
 
 // Initial guess only; the real size comes from onLayout (and updates on rotation / split screen)
@@ -500,6 +500,7 @@ export default function ShowcaseFeed({
                 data={showcasePosts}
                 keyExtractor={promoKey}
                 renderItem={({ item, index }) => (
+                    <PromoTapArea promo={item.__promotion}>
                     <ShowcaseItemCard
                         item={item}
                         isActive={index === activeIndex && isFocused}
@@ -515,6 +516,7 @@ export default function ShowcaseFeed({
                         onAddToCart={onAddToCart}
                         isInCart={isInCart ? isInCart(item.id) : false}
                     />
+                    </PromoTapArea>
                 )}
                 pagingEnabled
                 showsVerticalScrollIndicator={false}

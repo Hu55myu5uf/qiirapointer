@@ -41,7 +41,7 @@ import SharePostModal from '../components/SharePostModal';
 import ReportModal from '../components/ReportModal';
 import TabSwipeHandler from '../components/TabSwipeHandler';
 import ShowcaseFeed, { ShowcaseVideo, isVideoUri } from '../components/ShowcaseFeed';
-import { useLivePromotions, mergeSponsored, promoKey, SponsoredRow } from '../components/Sponsored';
+import { useLivePromotions, mergeSponsored, promoKey, SponsoredRow, PromoTapArea } from '../components/Sponsored';
 import { auth } from '../config/firebase';
 import { useAuthStore } from '../store/authStore';
 import { useCartStore } from '../store/cartStore';
@@ -554,6 +554,7 @@ export default function ExploreScreen({ navigation, route }: any) {
         const hasMedia = Boolean(item.mediaUrl || (item.mediaUrls && item.mediaUrls.length > 0));
 
         return (
+            <PromoTapArea promo={item.__promotion}>
             <View style={[styles.postCard, isClientPost && styles.clientPostCard]}>
                 {item.__promotion ? <SponsoredRow promo={item.__promotion} /> : null}
                 {/* Header */}
@@ -789,6 +790,7 @@ export default function ExploreScreen({ navigation, route }: any) {
                     </Text>
                 </View>
             </View>
+            </PromoTapArea>
         );
     };
 

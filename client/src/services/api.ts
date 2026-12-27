@@ -346,6 +346,7 @@ export const eventAPI = {
 /** Paid promotions (admin) and the live ones the app shows. Payments only ever go to Pointer. */
 export const promotionAPI = {
     live: (placement: string, category?: string) => api.get('/promotions/live', { params: { placement, category } }),
+    track: (seen: string[], taps: string[]) => api.post('/promotions/track', { seen, taps }),
     meta: () => api.get('/promotions/admin/meta'),
     list: (state: string = 'all') => api.get('/promotions/admin', { params: { state } }),
     get: (id: string) => api.get(`/promotions/admin/${encodeURIComponent(id)}`),
