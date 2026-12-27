@@ -358,6 +358,10 @@ export const promotionAPI = {
     resume: (id: string) => api.post(`/promotions/admin/${encodeURIComponent(id)}/resume`),
     end: (id: string) => api.post(`/promotions/admin/${encodeURIComponent(id)}/end`),
     cancel: (id: string, reason: string) => api.post(`/promotions/admin/${encodeURIComponent(id)}/cancel`, { reason }),
+    // Promotional push campaigns ("send now")
+    campaigns: () => api.get('/promotions/admin/push'),
+    previewCampaign: (audience: any, vendorId?: string) => api.post('/promotions/admin/push/preview', { audience, vendorId }),
+    sendCampaign: (data: any) => api.post('/promotions/admin/push', data),
 };
 
 /** The signed-in user's Notifications page (server keeps them; see server notification.routes) */

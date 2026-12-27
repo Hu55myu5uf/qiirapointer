@@ -464,7 +464,8 @@ router.put('/user/:uid', authenticateUser, requireSelfOrAdmin('uid'), async (req
             profileImage,
             profile_image,
             pushToken,
-            push_token
+            push_token,
+            promoPushOptOut,
         } = req.body;
 
         const resolvedName = fullName !== undefined ? fullName : full_name;
@@ -498,6 +499,11 @@ router.put('/user/:uid', authenticateUser, requireSelfOrAdmin('uid'), async (req
             }
             update.pushToken = resolvedPushToken;
             update.pushTokenUpdatedAt = update.updatedAt;
+        }
+        // Settings → "Promotional notifications" (paid push campaigns); on unless turned off
+        if (promoPushOptOut !== undefined) {
+            if (typeof promoPushOptOut !== 'boolean') return res.status(400).json({ error: 'Invalid setting' });
+            update.promoPushOptOut = promoPushOptOut;
         }
 
         // Vendors: phone number and profile photo can only change once every 30 days

@@ -110,7 +110,8 @@ export type NotificationTarget =
     | { type: 'new_review' }
     | { type: 'mention' | 'reply'; postId: string }
     | { type: 'review'; vendorId: string }
-    | { type: 'event'; eventId: string };
+    | { type: 'event'; eventId: string }
+    | { type: 'promotion'; campaignId?: string; linkKind?: 'vendor' | 'event'; linkId?: string };
 
 /**
  * Listen for notification taps (including the one that opened the app).

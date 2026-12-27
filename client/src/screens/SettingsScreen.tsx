@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Switch, Alert } from 'react-native';
 import { signOut } from 'firebase/auth';
 import { auth } from '../config/firebase';
@@ -18,6 +18,24 @@ export default function SettingsScreen() {
     const [blockedModalVisible, setBlockedModalVisible] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
     const styles = getStyles(colors);
+
+    // "Promotional notifications": offers from businesses, sent by Pointer (at most one a day).
+    // On unless turned off; only for signed-in users.
+    const uid = auth.currentUser?.uid;
+    const [promoPush, setPromoPush] = useState(true);
+    const [promoLoaded, setPromoLoaded] = useState(false);
+    useEffect(() => {
+        if (!uid) return;
+        authAPI.getUser(uid)
+            .then(res => { setPromoPush(!res.data?.user?.promoPushOptOut); setPromoLoaded(true); })
+            .catch(() => setPromoLoaded(true));
+    }, [uid]);
+    const togglePromoPush = async (on: boolean) => {
+        if (!uid) return;
+        setPromoPush(on);
+        try { await authAPI.updateProfile(uid, { promoPushOptOut: !on }); }
+        catch { setPromoPush(!on); Alert.alert('Not saved', 'Please check your connection and try again.'); }
+    };
 
     const handleLogout = () => {
         confirmAction('Log Out', 'Are you sure you want to log out?', async () => {
@@ -81,6 +99,25 @@ export default function SettingsScreen() {
                         thumbColor={theme === 'dark' ? colors.primary : colors.surface}
                     />
                 </View>
+
+                {uid ? (
+                    <View style={styles.settingRow}>
+                        <View style={styles.settingInfo}>
+                            <Text style={styles.settingTitle}>Promotional notifications</Text>
+                            <Text style={styles.settingDescription}>
+                                Offers from businesses on Pointer, at most one a day. Messages, calls and orders are not affected.
+                            </Text>
+                        </View>
+                        <Switch
+                            value={promoPush}
+                            disabled={!promoLoaded}
+                            onValueChange={togglePromoPush}
+                            trackColor={{ false: colors.border, true: colors.primaryLight }}
+                            thumbColor={promoPush ? colors.primary : colors.surface}
+                            accessibilityLabel="Promotional notifications"
+                        />
+                    </View>
+                ) : null}
 
                 <TouchableOpacity
                     style={styles.actionRow}

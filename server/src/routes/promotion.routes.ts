@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { db, FieldValue } from '../config/firebase';
 import { authenticateUser, requireAdmin, optionalAuthenticateUser } from '../utils/authMiddleware';
 import { presentPost, isDisplayable } from './post.routes';
+import pushCampaignRoutes from './pushCampaign.routes';
 import { getApprovedVendors } from '../utils/vendors';
 import { UploadError } from '../utils/fileStorage';
 import { usableImage, getDisplayProfiles, getDisplayProfile } from '../utils/profiles';
@@ -403,6 +404,8 @@ admin.post('/:id/cancel', writeLimiter, async (req: Request, res: Response) => {
     } catch (e) { fail(res, e, 'Cancel promotion'); }
 });
 
+// Push campaigns first, so /admin/push is not read as a promotion id
+router.use('/admin/push', pushCampaignRoutes);
 router.use('/admin', admin);
 
 export default router;

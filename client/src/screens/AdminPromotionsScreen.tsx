@@ -100,6 +100,7 @@ export default function AdminPromotionsScreen({ navigation }: any) {
     const [paying, setPaying] = useState<any | null>(null);
     const [cancelling, setCancelling] = useState<any | null>(null);
     const [openLog, setOpenLog] = useState<string | null>(null);
+    const [section, setSection] = useState<'promotions' | 'push'>('promotions');
 
     const load = useCallback(async () => {
         try {
@@ -147,12 +148,31 @@ export default function AdminPromotionsScreen({ navigation }: any) {
 
     if (loading) return <View style={styles.center}><ActivityIndicator color={colors.primary} /></View>;
 
+    const sectionSwitch = (
+        <View style={styles.segment}>
+            {([['promotions', 'Promotions'], ['push', 'Push campaigns']] as const).map(([key, label]) => (
+                <TouchableOpacity key={key} style={[styles.segmentBtn, section === key && styles.segmentOn]} onPress={() => setSection(key)} accessibilityRole="tab">
+                    <Text style={[styles.chipText, section === key && styles.chipTextOn]}>{label}</Text>
+                </TouchableOpacity>
+            ))}
+        </View>
+    );
+
+    if (section === 'push') {
+        return (
+            <View style={styles.container}>
+                <PushCampaigns header={sectionSwitch} />
+            </View>
+        );
+    }
+
     return (
         <View style={styles.container}>
             <ScrollView
                 contentContainerStyle={styles.content}
                 refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} colors={[colors.primary]} tintColor={colors.primary} />}
             >
+                {sectionSwitch}
                 {meta && !meta.enabled ? (
                     <View style={styles.notice}>
                         <Ionicons name="eye-off-outline" size={18} color={colors.textPrimary} />
@@ -684,7 +704,201 @@ function CancelPromotion({ promo, onClose, onDone }: { promo: any; onClose: () =
     );
 }
 
+// ------------------------------------------------------------------ push campaigns
+
+const AUDIENCES: { key: string; label: string }[] = [
+    { key: 'all', label: 'Everyone' },
+    { key: 'clients', label: 'Customers only' },
+    { key: 'vendors', label: 'Vendors only' },
+    { key: 'saved_store', label: 'People who saved a store' },
+    { key: 'saved_category', label: 'People who saved stores in a category' },
+];
+
+function PushCampaigns({ header }: { header: React.ReactNode }) {
+    const { colors } = useTheme();
+    const styles = useMemo(() => getStyles(colors), [colors]);
+    const [campaigns, setCampaigns] = useState<any[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [composing, setComposing] = useState(false);
+
+    const load = useCallback(async () => {
+        try { setCampaigns((await promotionAPI.campaigns()).data?.campaigns || []); }
+        catch (e: any) { toast.error(e?.response?.data?.error || 'Could not load campaigns'); }
+        finally { setLoading(false); }
+    }, []);
+    useEffect(() => { load(); }, [load]);
+
+    return (
+        <ScrollView contentContainerStyle={styles.content}>
+            {header}
+            <View style={styles.notice}>
+                <Ionicons name="notifications-outline" size={18} color={colors.textPrimary} />
+                <Text style={styles.noticeText}>
+                    Sent straight away. People who turned off "Promotional notifications" never get one, and nobody gets more than one promotional notification a day.
+                </Text>
+            </View>
+            <TouchableOpacity style={styles.newBtn} onPress={() => setComposing(true)} accessibilityRole="button">
+                <Ionicons name="send" size={18} color="#fff" />
+                <Text style={styles.btnText}>New push campaign</Text>
+            </TouchableOpacity>
+            <Text style={styles.section}>Sent</Text>
+            {loading ? <ActivityIndicator color={colors.primary} /> : null}
+            {!loading && !campaigns.length ? <Text style={styles.muted}>No campaigns yet.</Text> : null}
+            {campaigns.map(c => (
+                <View key={c.id} style={styles.card}>
+                    <Text style={styles.title}>{c.title}</Text>
+                    <Text style={styles.desc2}>{c.body}</Text>
+                    <Text style={styles.muted}>
+                        {shortDate(c.sentAt)} · {AUDIENCES.find(a => a.key === c.audience?.kind)?.label || c.audience?.kind}
+                        {c.audience?.category ? ` (${c.audience.category})` : ''}
+                    </Text>
+                    <Text style={styles.stats}>
+                        Sent to {c.counts?.sent ?? 0} of {c.counts?.total ?? 0} · {c.counts?.optedOut ?? 0} turned off · {c.counts?.alreadyToday ?? 0} had one today · {c.counts?.noPhone ?? 0} without notifications
+                    </Text>
+                    <Text style={styles.muted}>{c.payment?.method === 'complimentary' ? 'Complimentary' : `Paid ${naira(c.payment?.amountNaira)} · ${c.payment?.reference || ''}`}</Text>
+                </View>
+            ))}
+            {composing ? <ComposeCampaign onClose={() => setComposing(false)} onSent={() => { setComposing(false); load(); }} /> : null}
+        </ScrollView>
+    );
+}
+
+function ComposeCampaign({ onClose, onSent }: { onClose: () => void; onSent: () => void }) {
+    const { colors } = useTheme();
+    const styles = useMemo(() => getStyles(colors), [colors]);
+    const insets = useSafeAreaInsets();
+    const [title, setTitle] = useState('');
+    const [body, setBody] = useState('');
+    const [audience, setAudience] = useState('all');
+    const [audienceStore, setAudienceStore] = useState<any>(null);
+    const [category, setCategory] = useState('');
+    const [showCategories, setShowCategories] = useState(false);
+    const [linkStore, setLinkStore] = useState<any>(null);
+    const [preview, setPreview] = useState<any>(null);
+    const [method, setMethod] = useState<'bank_transfer' | 'complimentary'>('bank_transfer');
+    const [amount, setAmount] = useState('');
+    const [reference, setReference] = useState('');
+    const [sending, setSending] = useState(false);
+
+    const audienceBody = () => ({
+        kind: audience,
+        ...(audience === 'saved_store' && audienceStore ? { vendorId: audienceStore.id } : {}),
+        ...(audience === 'saved_category' && category ? { category } : {}),
+    });
+    const audienceReady = audience === 'saved_store' ? Boolean(audienceStore) : audience === 'saved_category' ? Boolean(category) : true;
+    const vendorId = linkStore?.id || audienceStore?.id;
+
+    useEffect(() => {
+        setPreview(null);
+        if (!audienceReady) return;
+        const t = setTimeout(() => {
+            promotionAPI.previewCampaign(audienceBody(), vendorId).then(r => setPreview(r.data)).catch(() => setPreview(null));
+        }, 300);
+        return () => clearTimeout(t);
+    }, [audience, audienceStore, category, linkStore]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    const paid = method === 'complimentary' || (Number(amount) > 0 && reference.trim());
+    const ready = title.trim().length >= 3 && body.trim().length >= 5 && audienceReady && paid && (preview?.reach || 0) > 0;
+
+    const send = () => confirmAction(
+        'Send now?',
+        `This goes to about ${preview?.reach} ${preview?.reach === 1 ? 'person' : 'people'} straight away and can't be undone.`,
+        async () => {
+            setSending(true);
+            try {
+                const res = await promotionAPI.sendCampaign({
+                    title: title.trim(), body: body.trim(), audience: audienceBody(),
+                    link: linkStore ? { kind: 'vendor', id: linkStore.id } : { kind: 'none' },
+                    vendorId,
+                    payment: method === 'complimentary' ? { method } : { method, amountNaira: Number(amount), reference: reference.trim() },
+                });
+                toast.success(`Sent to ${res.data?.campaign?.counts?.sent ?? 0} people`);
+                onSent();
+            } catch (e: any) {
+                toast.error(e?.response?.data?.error || 'Could not send');
+            } finally { setSending(false); }
+        },
+        'Send',
+    );
+
+    return (
+        <Modal visible animationType="slide" onRequestClose={onClose}>
+            <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.background }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+                <View style={[styles.modalHeader, { paddingTop: insets.top + 8 }]}>
+                    <TouchableOpacity onPress={onClose} accessibilityRole="button" accessibilityLabel="Close"><Ionicons name="close" size={26} color={colors.textPrimary} /></TouchableOpacity>
+                    <Text style={styles.modalTitle}>New push campaign</Text>
+                    <View style={{ width: 26 }} />
+                </View>
+                <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 40 }]} keyboardShouldPersistTaps="handled">
+                    <Text style={styles.label}>Title</Text>
+                    <TextInput style={styles.input} value={title} onChangeText={setTitle} maxLength={60} placeholder="e.g. Weekend sale at Mama Bakery" placeholderTextColor={colors.textTertiary} />
+                    <Text style={styles.label}>Message</Text>
+                    <TextInput style={[styles.input, { minHeight: 80, textAlignVertical: 'top' }]} value={body} onChangeText={setBody} maxLength={180} multiline
+                        placeholder="Short and clear. 180 characters at most." placeholderTextColor={colors.textTertiary} />
+                    <Text style={styles.muted}>{body.length}/180</Text>
+
+                    <Text style={styles.label}>Who gets it?</Text>
+                    <View style={styles.wrap}>
+                        {AUDIENCES.map(a => (
+                            <TouchableOpacity key={a.key} style={[styles.chip, audience === a.key && styles.chipOn]} onPress={() => setAudience(a.key)}>
+                                <Text style={[styles.chipText, audience === a.key && styles.chipTextOn]}>{a.label}</Text>
+                            </TouchableOpacity>
+                        ))}
+                    </View>
+                    {audience === 'saved_store' ? <VendorPicker selected={audienceStore} onSelect={setAudienceStore} /> : null}
+                    {audience === 'saved_category' ? (
+                        <TouchableOpacity style={styles.input} onPress={() => setShowCategories(true)}>
+                            <Text style={{ color: category ? colors.textPrimary : colors.textTertiary }}>{category || 'Choose a category'}</Text>
+                        </TouchableOpacity>
+                    ) : null}
+
+                    <Text style={styles.label}>Store it opens (optional)</Text>
+                    <VendorPicker selected={linkStore} onSelect={setLinkStore} />
+
+                    <View style={styles.notice}>
+                        <Ionicons name="people-outline" size={18} color={colors.textPrimary} />
+                        <Text style={styles.noticeText}>
+                            {!audienceReady ? 'Finish choosing the audience.'
+                                : !preview ? 'Counting…'
+                                : `Will reach ${preview.reach} of ${preview.total}. Left out: ${preview.optedOut} turned off, ${preview.alreadyToday} already had one today, ${preview.noPhone} without notifications.`}
+                        </Text>
+                    </View>
+
+                    <Text style={styles.label}>Payment</Text>
+                    <View style={styles.wrap}>
+                        {(['bank_transfer', 'complimentary'] as const).map(m => (
+                            <TouchableOpacity key={m} style={[styles.chip, method === m && styles.chipOn]} onPress={() => setMethod(m)}>
+                                <Text style={[styles.chipText, method === m && styles.chipTextOn]}>{m === 'bank_transfer' ? 'Bank transfer' : 'Complimentary (free)'}</Text>
+                            </TouchableOpacity>
+                        ))}
+                    </View>
+                    {method === 'bank_transfer' ? (
+                        <>
+                            <TextInput style={styles.input} value={amount} onChangeText={t => setAmount(t.replace(/[^0-9]/g, ''))} keyboardType="number-pad" maxLength={9}
+                                placeholder="Amount received (₦)" placeholderTextColor={colors.textTertiary} />
+                            <TextInput style={styles.input} value={reference} onChangeText={setReference} maxLength={100}
+                                placeholder="Transfer reference or sender name" placeholderTextColor={colors.textTertiary} />
+                            <Text style={styles.muted}>Only send once the money is in Pointer's account.</Text>
+                        </>
+                    ) : null}
+
+                    <TouchableOpacity style={[styles.newBtn, (!ready || sending) && { opacity: 0.5 }]} disabled={!ready || sending} onPress={send}>
+                        {sending ? <ActivityIndicator color="#fff" /> : <Text style={styles.btnText}>Send now</Text>}
+                    </TouchableOpacity>
+                </ScrollView>
+                <CategoryPickerModal visible={showCategories} onClose={() => setShowCategories(false)} allowSubcategories={false}
+                    title="Category" subtitle="People who saved stores in this category" selectedCategory={category}
+                    onSelectCategory={(c) => { setCategory(c); setShowCategories(false); }} />
+            </KeyboardAvoidingView>
+        </Modal>
+    );
+}
+
 const getStyles = (colors: any) => StyleSheet.create({
+    segment: { flexDirection: 'row', borderRadius: 12, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' },
+    segmentBtn: { flex: 1, paddingVertical: 10, alignItems: 'center', backgroundColor: colors.surface },
+    segmentOn: { backgroundColor: colors.primary },
+    desc2: { fontSize: 13, color: colors.textPrimary },
     container: { flex: 1, backgroundColor: colors.background },
     content: { padding: SPACING.md, gap: SPACING.sm, paddingBottom: 60, width: '100%', maxWidth: CONTENT_MAX_WIDTH, alignSelf: 'center' },
     center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background },

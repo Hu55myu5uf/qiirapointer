@@ -1141,6 +1141,11 @@ function MainApp() {
       } else if (target.type === 'event' && target.eventId) {
         // Event reminders, announcements, review results
         go(() => nav.navigate(role === 'admin' ? 'Dashboard' : 'Explore', { screen: 'EventDetail', params: { eventId: target.eventId }, initial: false }));
+      } else if (target.type === 'promotion' && target.linkId) {
+        // A promotional push: open the store or event it is about
+        const hub = role === 'admin' ? 'Dashboard' : 'Explore';
+        if (target.linkKind === 'vendor') go(() => nav.navigate(hub, { screen: 'VendorDetails', params: { vendorId: target.linkId }, initial: false }));
+        else if (target.linkKind === 'event') go(() => nav.navigate(hub, { screen: 'EventDetail', params: { eventId: target.linkId }, initial: false }));
       } else if (target.type === 'review' && target.vendorId && role !== 'vendor') {
         // "Business replied to your review"
         const params = { vendorId: target.vendorId, initialTab: 'reviews' };

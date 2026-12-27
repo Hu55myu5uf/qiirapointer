@@ -126,3 +126,42 @@ export async function notifyNewReview(
         type: 'new_review', rating,
     });
 }
+
+/**
+ * Send many pushes at once (Expo accepts up to 100 per request). Returns how many were accepted.
+ * Tokens Expo reports as dead are removed from those users' profiles.
+ */
+export async function sendPushMany(messages: Array<{ uid: string; token: string; title: string; body: string; data?: Record<string, any>; channelId?: string }>): Promise<number> {
+    const valid = messages.filter(m => isExpoToken(m.token));
+    let accepted = 0;
+    for (let i = 0; i < valid.length; i += 100) {
+        const chunk = valid.slice(i, i + 100);
+        try {
+            const response = await fetch('https://exp.host/--/api/v2/push/send', {
+                method: 'POST',
+                headers: { Accept: 'application/json', 'Accept-Encoding': 'gzip, deflate', 'Content-Type': 'application/json' },
+                body: JSON.stringify(chunk.map(m => ({
+                    to: m.token,
+                    title: m.title,
+                    body: m.body.length > 180 ? m.body.slice(0, 177) + '…' : m.body,
+                    sound: 'default',
+                    data: m.data || {},
+                    priority: 'default',
+                    channelId: m.channelId || 'default',
+                }))),
+            });
+            const result: any = await response.json();
+            const tickets: any[] = Array.isArray(result?.data) ? result.data : chunk.map(() => result?.data);
+            for (let j = 0; j < chunk.length; j++) {
+                const t = tickets[j];
+                if (t?.status === 'ok') accepted++;
+                else if (t?.details?.error === 'DeviceNotRegistered') {
+                    await db.collection('users').doc(chunk[j].uid).set({ pushToken: null }, { merge: true }).catch(() => {});
+                }
+            }
+        } catch (error: any) {
+            console.warn('Push batch error:', error?.message);
+        }
+    }
+    return accepted;
+}
