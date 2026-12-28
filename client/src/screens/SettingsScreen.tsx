@@ -10,6 +10,7 @@ import { authAPI } from '../services/api';
 import ChangePasswordModal from '../components/ChangePasswordModal';
 import BlockedUsersModal from '../components/BlockedUsersModal';
 import { openLegalPage } from '../constants/legal';
+import { useConsentStore } from '../store/consentStore';
 
 export default function SettingsScreen() {
     const { theme, colors, toggleTheme } = useTheme();
@@ -18,6 +19,9 @@ export default function SettingsScreen() {
     const [blockedModalVisible, setBlockedModalVisible] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
     const styles = getStyles(colors);
+    const consent = useConsentStore(st => st.summary);
+    const isTeen = consent?.ageStatus === 'teen';
+    const consentStatus = consent?.consent?.status;
 
     // "Promotional notifications": offers from businesses, sent by Pointer (at most one a day).
     // On unless turned off; only for signed-in users.
@@ -117,6 +121,26 @@ export default function SettingsScreen() {
                             accessibilityLabel="Promotional notifications"
                         />
                     </View>
+                ) : null}
+
+                {uid ? (
+                    <TouchableOpacity
+                        style={styles.actionRow}
+                        onPress={() => isTeen ? useConsentStore.getState().openPrompt() : useConsentStore.getState().openParent()}
+                        accessibilityRole="button"
+                    >
+                        <View style={styles.settingInfo}>
+                            <Text style={styles.settingTitle}>👪 Parent or guardian consent</Text>
+                            <Text style={styles.settingDescription}>
+                                {isTeen
+                                    ? (consentStatus === 'granted' ? `Approved by ${consent?.consent?.parentName || 'your parent or guardian'}`
+                                        : consentStatus === 'pending' ? 'Waiting for your parent or guardian to answer'
+                                        : 'Ask a parent or guardian so you can chat, call and share location')
+                                    : 'Requests from teenagers who asked you, and teens you have approved'}
+                            </Text>
+                        </View>
+                        <Text style={styles.chevron}>›</Text>
+                    </TouchableOpacity>
                 ) : null}
 
                 <TouchableOpacity

@@ -3,10 +3,10 @@
  * page changes in a way people must agree to again: everyone is then asked once more in the app.
  * The app compares with "<", so the app's copy (client/src/constants/legal.ts) may lag behind.
  */
-export const LEGAL_VERSION = '2026-12-13';
+export const LEGAL_VERSION = '2026-12-28';
 
 /** The date shown on the pages as "Last updated". */
-export const LEGAL_UPDATED = '13 December 2026';
+export const LEGAL_UPDATED = '28 December 2026';
 
 /**
  * Who runs Pointer and how to reach them, shown on the pages. Set on the server (Render →

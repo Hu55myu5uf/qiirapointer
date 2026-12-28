@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { db } from '../config/firebase';
 import { authenticateUser, SUPPORT_UID } from '../utils/authMiddleware';
+import { contactBlockedReason, CONSENT_MESSAGES } from '../utils/age';
 import { decodeUpload, saveUpload, UploadError } from '../utils/fileStorage';
 import { getDisplayProfile, getDisplayProfiles } from '../utils/profiles';
 import { messageLimiter, uploadLimiter } from '../utils/rateLimiter';
@@ -256,6 +257,9 @@ router.post('/messages', authenticateUser, messageLimiter, async (req: Request, 
         if (!receiver.exists) {
             return res.status(404).json({ error: 'Recipient not found' });
         }
+        // Under-18s need a parent's or guardian's consent to chat (Pointer staff are always reachable)
+        const ageBlock = await contactBlockedReason(senderId, receiverId);
+        if (ageBlock) return res.status(403).json({ error: CONSENT_MESSAGES[ageBlock], code: ageBlock });
         // Blocking (Apple & Google user-generated-content requirement)
         if (receiver.blockedUserIds.includes(senderId)) {
             return res.status(403).json({ error: 'Cannot Send Message', message: 'You cannot send messages to this user.' });

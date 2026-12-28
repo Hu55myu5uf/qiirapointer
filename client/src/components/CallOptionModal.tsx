@@ -17,6 +17,7 @@ import { useAuthStore } from '../store/authStore';
 import { useCallStore } from '../store/callStore';
 import { PLACEHOLDER_AVATARS } from '../assets';
 import { SPACING, FONT_SIZES, BORDER_RADIUS, SHADOWS } from '../constants/theme';
+import { mayContactNow, useConsentStore } from '../store/consentStore';
 import { VerificationBadgeInline, AvatarVerificationBadge } from './VerificationBadge';
 
 
@@ -85,6 +86,7 @@ export default function CallOptionModal({
 
     const handleDirectPhoneCall = () => {
         onClose();
+        if (!mayContactNow()) { useConsentStore.getState().openPrompt(); return; }
         if (phoneNumber) {
             Linking.openURL(`tel:${phoneNumber}`).catch(() => {
                 Alert.alert('Dialer Error', 'Unable to open phone dialer on this device.');

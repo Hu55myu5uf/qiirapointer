@@ -67,7 +67,9 @@ import ThemedAlertModal from './src/components/ThemedAlertModal';
 import ToastHost from './src/components/ToastHost';
 import TermsGate from './src/components/TermsGate';
 import AnnouncementGate from './src/components/AnnouncementGate';
-import { needsTermsAgreement, takeAgreedAtSignUp } from './src/constants/legal';
+import { needsTermsAgreement, needsBirthDate, takeAgreedAtSignUp } from './src/constants/legal';
+import { ConsentPromptModal, ParentRequestsModal } from './src/components/ParentConsent';
+import { useConsentStore } from './src/store/consentStore';
 import UploadBanner from './src/components/UploadBanner';
 import AdminPreviewBanner from './src/components/AdminPreviewBanner';
 import { useCallStore } from './src/store/callStore';
@@ -1148,6 +1150,10 @@ function MainApp() {
       } else if (target.type === 'event' && target.eventId) {
         // Event reminders, announcements, review results
         go(() => nav.navigate(role === 'admin' ? 'Dashboard' : 'Explore', { screen: 'EventDetail', params: { eventId: target.eventId }, initial: false }));
+      } else if (target.type === 'consent') {
+        // A teenager asked for consent (open the approval window) or an answer came back
+        if (target.requestId) useConsentStore.getState().openParent();
+        else useConsentStore.getState().load();
       } else if (target.type === 'promotion' && target.linkId) {
         // A promotional push: open the store or event it is about
         const hub = role === 'admin' ? 'Dashboard' : 'Explore';
@@ -1193,6 +1199,8 @@ function MainApp() {
   const [retryKey, setRetryKey] = useState(0);
   // Signed in but hasn't agreed to the current Terms and Privacy Policy
   const [needsTerms, setNeedsTerms] = useState(false);
+  // Account made after the 13+ rule without a date of birth yet: the agreement screen asks for it
+  const [askBirthDate, setAskBirthDate] = useState(false);
 
   const applyProfile = (firebaseUser: any, dbUser: any) => {
     setRealRole(dbUser?.role === 'admin' || dbUser?.role === 'vendor' ? dbUser.role : 'client');
@@ -1221,6 +1229,7 @@ function MainApp() {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       if (!firebaseUser) {
         setNeedsTerms(false);
+        useConsentStore.getState().clear();
         setUser(null);
         setUserRole(null);
         setRealRole(null);
@@ -1246,13 +1255,20 @@ function MainApp() {
       if (result.status === 'ok') {
         applyProfile(firebaseUser, result.user);
         setConnection('ok');
-        if (needsTermsAgreement(result.user)) {
+        const missingBirthDate = needsBirthDate(result.user);
+        setAskBirthDate(missingBirthDate);
+        if (missingBirthDate) {
+          takeAgreedAtSignUp();
+          setNeedsTerms(true);
+        } else if (needsTermsAgreement(result.user)) {
           // Ticked the box on the sign-up screen and then used Google: record it, don't ask again
           if (takeAgreedAtSignUp()) authAPI.acceptTerms().catch(() => setNeedsTerms(true));
           else setNeedsTerms(true);
         } else {
           setNeedsTerms(false);
         }
+        // Age and parent/guardian consent (13–17: chats, calls, location)
+        useConsentStore.getState().load();
         registerForPushNotifications()
           .then(token => { if (token) return savePushToken(firebaseUser.uid, token); })
           .catch(() => {});
@@ -1343,9 +1359,12 @@ function MainApp() {
           <ToastHost />
           <TermsGate
             visible={needsTerms && isAuthenticated}
-            onAgreed={() => setNeedsTerms(false)}
-            onLogOut={() => { setNeedsTerms(false); signOutLocally(auth.currentUser?.uid); }}
+            askBirthDate={askBirthDate}
+            onAgreed={() => { setNeedsTerms(false); setAskBirthDate(false); useConsentStore.getState().load(); }}
+            onLogOut={() => { setNeedsTerms(false); setAskBirthDate(false); signOutLocally(auth.currentUser?.uid); }}
           />
+          <ConsentPromptModal />
+          <ParentRequestsModal />
           <AnnouncementGate
             enabled={(isAuthenticated || isGuest) && !needsTerms}
             userKey={`${user?.uid || 'guest'}:${realRole || ''}`}

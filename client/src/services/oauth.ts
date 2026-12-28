@@ -24,7 +24,7 @@ export interface OAuthResult {
 /**
  * Handle Google Sign-In / Registration
  */
-export async function signInWithGoogle(role: 'client' | 'vendor' = 'client', acceptedTerms = false): Promise<OAuthResult> {
+export async function signInWithGoogle(role: 'client' | 'vendor' = 'client', acceptedTerms = false, birthDate?: string): Promise<OAuthResult> {
     try {
         let result;
         if (Platform.OS === 'web') {
@@ -61,6 +61,7 @@ export async function signInWithGoogle(role: 'client' | 'vendor' = 'client', acc
             email: result.user.email || undefined,
             photoURL: result.user.photoURL || undefined,
             ...(acceptedTerms ? { acceptedTerms: true } : {}),
+            ...(birthDate ? { birthDate } : {}),
         });
 
         return {
@@ -85,7 +86,7 @@ export async function signInWithGoogle(role: 'client' | 'vendor' = 'client', acc
 /**
  * Handle Apple Sign-In / Registration
  */
-export async function signInWithApple(role: 'client' | 'vendor' = 'client', acceptedTerms = false): Promise<OAuthResult> {
+export async function signInWithApple(role: 'client' | 'vendor' = 'client', acceptedTerms = false, birthDate?: string): Promise<OAuthResult> {
     try {
         if (Platform.OS !== 'web') {
             return {
@@ -109,6 +110,7 @@ export async function signInWithApple(role: 'client' | 'vendor' = 'client', acce
             email: result.user.email || undefined,
             photoURL: result.user.photoURL || undefined,
             ...(acceptedTerms ? { acceptedTerms: true } : {}),
+            ...(birthDate ? { birthDate } : {}),
         });
 
         return {

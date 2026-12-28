@@ -16,12 +16,13 @@ import { notificationAPI } from '../services/api';
 import { useNotificationStore } from '../store/notificationStore';
 import { useAuthStore } from '../store/authStore';
 import { openChat } from '../navigation/openChat';
+import { useConsentStore } from '../store/consentStore';
 import { SPACING, FONT_SIZES, CONTENT_MAX_WIDTH } from '../constants/theme';
 import { PLACEHOLDER_AVATARS } from '../assets';
 
 type AppNotification = {
     id: string;
-    type: 'missed_call' | 'review' | 'verification_approved' | 'verification_rejected' | 'listing_rejected' | 'mention' | 'reply' | 'community' | 'event' | 'system';
+    type: 'missed_call' | 'review' | 'verification_approved' | 'verification_rejected' | 'listing_rejected' | 'mention' | 'reply' | 'community' | 'event' | 'system' | 'consent';
     title: string;
     body: string;
     actorId?: string | null;
@@ -45,6 +46,7 @@ const ICONS: Record<AppNotification['type'], { name: string; tint: 'error' | 'pr
     event: { name: 'calendar', tint: 'primary' },
     community: { name: 'people', tint: 'primary' },
     system: { name: 'information-circle', tint: 'primary' },
+    consent: { name: 'people-circle', tint: 'primary' },
 };
 
 function ago(iso: string): string {
@@ -148,6 +150,11 @@ export default function NotificationsScreen({ navigation }: any) {
                     if (userRole === 'admin') navigation.navigate('Dashboard', { screen: 'EventDetail', params, initial: false });
                     else navigation.navigate('Explore', { screen: 'EventDetail', params, initial: false });
                 }
+                return;
+            case 'consent':
+                // A teen asking this parent, or a parent's answer to this teen
+                if (n.data?.requestId) useConsentStore.getState().openParent();
+                else useConsentStore.getState().load();
                 return;
             case 'mention':
             case 'reply':

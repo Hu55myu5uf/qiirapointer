@@ -7,7 +7,7 @@ import { LEGAL_UPDATED, legalContact } from '../config/legal';
  */
 const router = Router();
 
-const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
+export const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
 
 function contactLine() {
     const { email } = legalContact();
@@ -17,7 +17,7 @@ function contactLine() {
         : `message us ${inApp}`;
 }
 
-function page(title: string, body: string) {
+export function page(title: string, body: string) {
     return `<!doctype html>
 <html lang="en">
 <head>
@@ -61,7 +61,7 @@ function privacyHtml() {
 <h2>1. Information we collect</h2>
 <h3>Information you give us</h3>
 <ul>
-<li><b>Account:</b> your name, email address, optional phone number, whether you are a customer or a vendor, and your @username. Passwords are handled by Google Firebase Authentication; we never see them. If you sign in with Google we receive your name, email address and profile photo from Google.</li>
+<li><b>Account:</b> your name, email address, optional phone number, whether you are a customer or a vendor, your @username, and your date of birth (to check you are old enough and whether you need a parent's or guardian's consent; it is never shown to anyone). Passwords are handled by Google Firebase Authentication; we never see them. If you sign in with Google we receive your name, email address and profile photo from Google.</li>
 <li><b>Profile and business details:</b> profile photo, business name, category, description, opening hours, logo and banner, social links and, for vendors, the shop address and map location you choose to show.</li>
 <li><b>Identity verification:</b> the identity and business documents you upload to get the verified badge. These are stored privately and only Pointer administrators can view them.</li>
 <li><b>Content:</b> posts, photos, videos, comments and replies, reviews, product listings, homes and spaces listings, communities and events you create.</li>
@@ -105,6 +105,7 @@ function privacyHtml() {
 <li><b>Sentry</b>: crash reports.</li>
 <li><b>MapTiler</b>: map images (it receives the map area being viewed and your IP address).</li>
 <li><b>Expo</b>: delivering app updates.</li>
+<li><b>Resend</b>: sending emails, such as consent requests to a parent or guardian (only when used).</li>
 </ul>
 <p>These providers may store information on servers outside Nigeria, including in the European Union and the United States. We use providers that protect information with industry-standard security and contractual safeguards.</p>
 
@@ -123,8 +124,10 @@ function privacyHtml() {
 <h2>7. Security</h2>
 <p>Information is encrypted in transit, identity documents are stored privately, uploads use one-time links, and access to data is limited to what each person needs. No system is perfectly secure, so please use a strong password and keep it private.</p>
 
-<h2>8. Children</h2>
-<p>Pointer is for people aged 18 and over. We do not knowingly collect information from anyone under 18. If you believe a child has an account, contact us and we will delete it.</p>
+<h2>8. Children and teenagers</h2>
+<p>Pointer is for people aged 13 and over. We do not knowingly allow anyone under 13 to create an account; if you believe a child under 13 has one, contact us and we will delete it.</p>
+<p>People aged 13 to 17 can browse, post and take part in events. Before they can send messages, make or receive calls, or use location features such as directions to businesses, a parent or legal guardian must agree. The teenager chooses how to ask: the parent or guardian approves in their own Pointer account, or opens a link we email to them. We record who agreed, how, and when. A parent or guardian can withdraw consent at any time in the app (Settings) or by contacting us, and can ask us to see or delete their child's information.</p>
+<p>For people under 18, promotional notifications are off unless they turn them on, and we do not use their information for anything beyond running Pointer and keeping it safe.</p>
 
 <h2>9. Changes to this policy</h2>
 <p>If we change this policy in an important way, we will ask you to read and agree to the new version in the app. The date at the top shows the latest version.</p>
@@ -143,7 +146,7 @@ function termsHtml() {
 <p>These terms are an agreement between you and ${esc(name)} ("Pointer", "we", "us") about your use of the Pointer app. By creating an account or using Pointer you agree to them and to our <a href="/privacy">Privacy Policy</a>. If you do not agree, please do not use Pointer.</p>
 
 <h2>1. Who can use Pointer</h2>
-<p>You must be at least 18 years old and able to enter a binding agreement. You may only have the accounts you need for yourself or a business you are allowed to represent.</p>
+<p>You must be at least 13 years old. If you are under 18, you confirm that a parent or legal guardian knows you use Pointer, and you need their consent (given in the app or by email) before you can message, call or use location features. Anyone under 18 should agree purchases with a vendor only with a parent's or guardian's knowledge. You must give your true date of birth. You may only have the accounts you need for yourself or a business you are allowed to represent.</p>
 
 <h2>2. Your account</h2>
 <ul>

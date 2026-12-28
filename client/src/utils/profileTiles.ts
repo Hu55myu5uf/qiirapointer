@@ -3,6 +3,7 @@ import type { InfoTile } from '../components/ProfileKit';
 import { DAY_LABELS, isCurrentlyOpen, getHoursDisplayString } from './businessHours';
 
 const WEEK = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+import { mayContactNow, useConsentStore } from '../store/consentStore';
 import { mainCategoryOf, subCategoryOf } from '../constants/categories';
 
 /** Tile builders shared by the store page, a vendor's own profile and client profiles. */
@@ -30,6 +31,8 @@ export function verifiedTile(isVerified: boolean, isAdmin: boolean, who: 'busine
 }
 
 export function openDirections(location?: { latitude?: number; longitude?: number } | null, address?: string) {
+    // Under-18s need a parent's or guardian's consent for location features
+    if (!mayContactNow()) { useConsentStore.getState().openPrompt(); return; }
     const lat = Number(location?.latitude), lng = Number(location?.longitude);
     const dest = Number.isFinite(lat) && Number.isFinite(lng) && (lat || lng) ? `${lat},${lng}` : (address || '');
     if (!dest) return;

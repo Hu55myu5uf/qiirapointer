@@ -2,6 +2,7 @@ import { Router, Request, Response, NextFunction } from 'express';
 import crypto from 'crypto';
 import { db } from '../config/firebase';
 import { authenticateUser } from '../utils/authMiddleware';
+import { contactBlockedReason, CONSENT_MESSAGES } from '../utils/age';
 import { getDisplayProfile } from '../utils/profiles';
 import { writeLimiter } from '../utils/rateLimiter';
 import { notifyIncomingCall } from '../utils/pushNotifications';
@@ -327,6 +328,8 @@ router.post('/initiate', authenticateUser, writeLimiter, async (req: Request, re
         if (receiver.blockedUserIds.includes(callerId) || caller.blockedUserIds.includes(receiverId)) {
             return res.status(403).json({ error: 'You cannot call this user' });
         }
+        const ageBlock = await contactBlockedReason(callerId, receiverId);
+        if (ageBlock) return res.status(403).json({ error: CONSENT_MESSAGES[ageBlock], code: ageBlock });
         if (await isBusy(receiverId)) {
             return res.status(409).json({ error: 'User is busy on another call', status: 'busy' });
         }

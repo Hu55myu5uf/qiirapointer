@@ -8,6 +8,7 @@ import { checkFieldLock } from '../utils/fieldLocks';
 import { clearProfileCache } from '../utils/profiles';
 import { verificationState } from '../utils/vendors';
 import { LEGAL_VERSION, requireTermsAtSignUp } from '../config/legal';
+import { checkBirthDate, ageStatus } from '../utils/age';
 
 const router = Router();
 
@@ -147,7 +148,7 @@ async function getUserProfile(uid: string) {
  */
 router.post('/register', authLimiter, async (req: Request, res: Response) => {
     try {
-        const { email, password, role, fullName, phoneNumber, acceptedTerms } = req.body;
+        const { email, password, role, fullName, phoneNumber, acceptedTerms, birthDate } = req.body;
 
         // Validation
         if (!email || !password || !role || !fullName) {
@@ -170,6 +171,18 @@ router.post('/register', authLimiter, async (req: Request, res: Response) => {
         if (phoneNumber !== undefined && phoneNumber !== null && (typeof phoneNumber !== 'string' || phoneNumber.length > 25)) {
             return res.status(400).json({ error: 'Invalid phone number' });
         }
+
+        // Date of birth: 13 and over. Older app versions don't send one; the app asks after sign-in.
+        let birth: { birthDate?: string } = {};
+        if (birthDate !== undefined && birthDate !== null && birthDate !== '') {
+            const r = checkBirthDate(birthDate);
+            if (r.underAge) return res.status(403).json({ error: r.problem, code: 'UNDER_MIN_AGE' });
+            if (!r.birthDate) return res.status(400).json({ error: r.problem });
+            birth = { birthDate: r.birthDate };
+        }
+        const ageFields = birth.birthDate
+            ? { birthDate: birth.birthDate, ...(ageStatus({ birthDate: birth.birthDate }) === 'teen' ? { promoPushOptOut: true } : {}) }
+            : { birthDateRequired: true };
 
         // Checked last, so the form's other mistakes are reported first. Older app versions send
         // nothing: allowed (no agreement recorded, the app asks later) until REQUIRE_TERMS_AT_SIGNUP=yes.
@@ -208,6 +221,7 @@ router.post('/register', authLimiter, async (req: Request, res: Response) => {
                 isVerified: false,
                 isSuspended: false,
                 ...(agreed ? { termsVersion: LEGAL_VERSION, termsAcceptedAt: now } : {}),
+                ...ageFields,
                 createdAt: now,
                 updatedAt: now,
             });
@@ -310,7 +324,7 @@ router.post('/login', authLimiter, async (req: Request, res: Response) => {
 router.post('/oauth', authLimiter, async (req: Request, res: Response) => {
     try {
         // The email always comes from the verified token, never from the request body
-        const { idToken, provider, role = 'client', fullName, photoURL, acceptedTerms } = req.body;
+        const { idToken, provider, role = 'client', fullName, photoURL, acceptedTerms, birthDate } = req.body;
 
         if (!idToken) {
             return res.status(400).json({ error: 'ID token is required' });
@@ -337,6 +351,14 @@ router.post('/oauth', authLimiter, async (req: Request, res: Response) => {
         let userData = existingProfile.exists ? await getUserProfile(uid) : null;
 
         if (!userData) {
+            // New account: date of birth from the sign-up screen, or asked right after (login screen)
+            let ageFields: Record<string, any> = { birthDateRequired: true };
+            if (birthDate !== undefined && birthDate !== null && birthDate !== '') {
+                const r = checkBirthDate(birthDate);
+                if (r.underAge) return res.status(403).json({ error: r.problem, code: 'UNDER_MIN_AGE' });
+                if (!r.birthDate) return res.status(400).json({ error: r.problem });
+                ageFields = { birthDate: r.birthDate, ...(ageStatus({ birthDate: r.birthDate }) === 'teen' ? { promoPushOptOut: true } : {}) };
+            }
             const userEmail = tokenEmail || '';
             const userName = fullName || tokenName || userEmail.split('@')[0] || 'User';
             const userPhoto = photoURL || tokenPicture || '';
@@ -356,6 +378,7 @@ router.post('/oauth', authLimiter, async (req: Request, res: Response) => {
                 provider: provider === 'apple' ? 'apple' : 'google',
                 // Sign-up screen ticks the box first; from the login screen the app asks right after
                 ...(acceptedTerms === true ? { termsVersion: LEGAL_VERSION, termsAcceptedAt: now } : {}),
+                ...ageFields,
                 createdAt: now,
                 updatedAt: now,
             });

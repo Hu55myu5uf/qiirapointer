@@ -18,6 +18,7 @@ export type NotificationType =
     | 'reply'
     | 'event'
     | 'community'
+    | 'consent'
     | 'system';
 
 export interface NotificationInput {

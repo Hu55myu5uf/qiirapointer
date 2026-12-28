@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { mayContactNow, useConsentStore } from './consentStore';
 import { callAPI } from '../services/api';
 
 export interface CallSession {
@@ -73,6 +74,8 @@ export const useCallStore = create<CallState>((set, get) => ({
     incrementDuration: () => set((state) => ({ callDuration: state.callDuration + 1 })),
 
     startCall: async (params) => {
+        // Under-18s need a parent's or guardian's consent to call
+        if (!mayContactNow()) { useConsentStore.getState().openPrompt(); return; }
         try {
             const res = await callAPI.initiateCall(params);
             const call = res.data.call;

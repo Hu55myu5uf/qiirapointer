@@ -2,6 +2,7 @@ import axios from 'axios';
 import Constants from 'expo-constants';
 import { auth } from '../config/firebase';
 import { useAuthStore } from '../store/authStore';
+import { emitConsentRequired } from '../utils/consentEvents';
 import { showSignInPrompt } from '../store/alertStore';
 
 // ============================================================
@@ -76,6 +77,11 @@ api.interceptors.response.use(
             showSignInPrompt(() => useAuthStore.getState().requestSignIn('Login'));
             return Promise.reject(error);
         }
+        // Under-18 without a parent's or guardian's consent tried to chat or call: explain and offer to ask
+        if (error.response?.status === 403 && error.response?.data?.code === 'PARENTAL_CONSENT_REQUIRED') {
+            emitConsentRequired();
+            return Promise.reject(error);
+        }
         if (error.response?.status === 401 && original && !original._retriedAuth && auth.currentUser) {
             original._retriedAuth = true;
             try {
@@ -96,7 +102,7 @@ export default api;
 export const authAPI = {
     register: (data: any) => api.post('/auth/register', data),
     login: (idToken: string) => api.post('/auth/login', { idToken }),
-    oauth: (data: { idToken: string; provider: string; role?: string; fullName?: string; email?: string; photoURL?: string; acceptedTerms?: boolean }) =>
+    oauth: (data: { idToken: string; provider: string; role?: string; fullName?: string; email?: string; photoURL?: string; acceptedTerms?: boolean; birthDate?: string }) =>
         api.post('/auth/oauth', data),
     acceptTerms: () => api.post('/auth/accept-terms'),
     getUser: (uid: string) => api.get(`/auth/user/${uid}`),
@@ -341,6 +347,19 @@ export const eventAPI = {
     pending: () => api.get('/events/admin/pending'),
     review: (id: string, decision: 'approve' | 'reject', reason?: string) => api.post(`/events/${encodeURIComponent(id)}/review`, { decision, reason }),
     feature: (id: string, featured: boolean) => api.post(`/events/${encodeURIComponent(id)}/feature`, { featured }),
+};
+
+/** Age and parent/guardian consent (people aged 13–17: chats, calls and location features) */
+export const consentAPI = {
+    me: () => api.get('/consent/me'),
+    setBirthDate: (birthDate: string) => api.post('/consent/birth-date', { birthDate }),
+    requestApp: (parent: string) => api.post('/consent/request-app', { parent }),
+    requestEmail: (email: string) => api.post('/consent/request-email', { email }),
+    requests: () => api.get('/consent/requests'),
+    respond: (id: string, data: { decision: 'approve' | 'decline'; relationship?: 'parent' | 'guardian'; confirm?: boolean }) =>
+        api.post(`/consent/requests/${encodeURIComponent(id)}/respond`, data),
+    children: () => api.get('/consent/children'),
+    revoke: (uid: string) => api.post(`/consent/children/${encodeURIComponent(uid)}/revoke`),
 };
 
 /** Messages from Pointer that pop up once when the app is opened (New Year, Eid, news …) */

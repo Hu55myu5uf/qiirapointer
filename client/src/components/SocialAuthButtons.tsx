@@ -23,6 +23,8 @@ interface SocialAuthButtonsProps {
     onError?: (error: string) => void;
     /** Sign-up screen: whether the Terms box is ticked. Signing up needs it ticked. */
     acceptedTerms?: boolean;
+    /** Sign-up screen: date of birth 'YYYY-MM-DD' if already picked (otherwise the app asks after sign-in). */
+    birthDate?: string;
 }
 
 export default function SocialAuthButtons({
@@ -31,6 +33,7 @@ export default function SocialAuthButtons({
     onSuccess,
     onError,
     acceptedTerms,
+    birthDate,
 }: SocialAuthButtonsProps) {
     const { colors } = useTheme();
     const { setUser, setUserRole } = useAuthStore();
@@ -49,7 +52,7 @@ export default function SocialAuthButtons({
         if (agreed) noteAgreedAtSignUp();
         setLoadingProvider('google');
         try {
-            const res = await signInWithGoogle(role, agreed);
+            const res = await signInWithGoogle(role, agreed, mode === 'register' ? birthDate : undefined);
             if (res.success && res.user) {
                 if (auth.currentUser) {
                     setUser(auth.currentUser);
@@ -73,7 +76,7 @@ export default function SocialAuthButtons({
         if (agreed) noteAgreedAtSignUp();
         setLoadingProvider('apple');
         try {
-            const res = await signInWithApple(role, agreed);
+            const res = await signInWithApple(role, agreed, mode === 'register' ? birthDate : undefined);
             if (res.success && res.user) {
                 if (auth.currentUser) {
                     setUser(auth.currentUser);

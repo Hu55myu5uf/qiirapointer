@@ -25,6 +25,7 @@ import ReportModal from '../components/ReportModal';
 import { AboutCard, InfoTiles, InfoTile } from '../components/ProfileKit';
 import { verifiedTile, locationTile, categoryTile, sinceTile } from '../utils/profileTiles';
 import { openChat } from '../navigation/openChat';
+import { mayContactNow, useConsentStore } from '../store/consentStore';
 import { auth } from '../config/firebase';
 
 export default function UserProfileViewScreen({ route, navigation }: any) {
@@ -107,6 +108,7 @@ export default function UserProfileViewScreen({ route, navigation }: any) {
     };
 
     const handleCall = () => {
+        if (!mayContactNow()) { useConsentStore.getState().openPrompt(); return; }
         if (profile.phoneNumber) {
             Linking.openURL(`tel:${profile.phoneNumber}`);
         } else {

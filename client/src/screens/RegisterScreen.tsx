@@ -16,7 +16,8 @@ import { SPACING, FONT_SIZES, BORDER_RADIUS, FORM_MAX_WIDTH } from '../constants
 import { useTheme } from '../context/ThemeContext';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import SocialAuthButtons from '../components/SocialAuthButtons';
-import { openLegalPage } from '../constants/legal';
+import { openLegalPage, isoDay } from '../constants/legal';
+import BirthDateField, { birthDateProblem } from '../components/BirthDateField';
 
 export default function RegisterScreen({ navigation }: any) {
     const { colors } = useTheme();
@@ -32,6 +33,7 @@ export default function RegisterScreen({ navigation }: any) {
     const [showPassword, setShowPassword] = useState(false);
     const [showConfirmPassword, setShowConfirmPassword] = useState(false);
     const [acceptedTerms, setAcceptedTerms] = useState(false);
+    const [birthDate, setBirthDate] = useState<Date | null>(null);
     const [statusMessage, setStatusMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
     const handleRegister = async () => {
@@ -59,6 +61,13 @@ export default function RegisterScreen({ navigation }: any) {
             return;
         }
 
+        const dobProblem = birthDateProblem(birthDate);
+        if (dobProblem) {
+            setStatusMessage({ type: 'error', text: dobProblem });
+            Alert.alert('Registration Failed', dobProblem);
+            return;
+        }
+
         if (!acceptedTerms) {
             const msg = 'Please tick the box to agree to the Terms of Service and Privacy Policy.';
             setStatusMessage({ type: 'error', text: msg });
@@ -76,6 +85,7 @@ export default function RegisterScreen({ navigation }: any) {
                 phoneNumber: phoneNumber.trim(),
                 role,
                 acceptedTerms: true,
+                birthDate: isoDay(birthDate!),
             });
 
             const successText = 'Account registered successfully! Redirecting you to login...';
@@ -278,6 +288,12 @@ export default function RegisterScreen({ navigation }: any) {
                         </View>
                     </View>
 
+                    <View style={styles.inputContainer}>
+                        <Text style={styles.label}>Date of birth *</Text>
+                        <BirthDateField value={birthDate} onChange={setBirthDate} disabled={loading} />
+                        <Text style={styles.dobHint}>You must be 13 or older. Under 18s need a parent or guardian to agree before chatting, calling or sharing location.</Text>
+                    </View>
+
                     <View style={styles.termsRow}>
                         <TouchableOpacity
                             onPress={() => setAcceptedTerms(v => !v)}
@@ -290,7 +306,7 @@ export default function RegisterScreen({ navigation }: any) {
                             {acceptedTerms ? <Ionicons name="checkmark" size={16} color={colors.textInverse} /> : null}
                         </TouchableOpacity>
                         <Text style={styles.termsText}>
-                            <Text onPress={() => setAcceptedTerms(v => !v)}>I am 18 or older and agree to the </Text>
+                            <Text onPress={() => setAcceptedTerms(v => !v)}>I agree to the </Text>
                             <Text style={styles.termsLink} onPress={() => openLegalPage('terms')} accessibilityRole="link">Terms of Service</Text>
                             <Text onPress={() => setAcceptedTerms(v => !v)}> and </Text>
                             <Text style={styles.termsLink} onPress={() => openLegalPage('privacy')} accessibilityRole="link">Privacy Policy</Text>
@@ -314,6 +330,7 @@ export default function RegisterScreen({ navigation }: any) {
                         mode="register"
                         role={role}
                         acceptedTerms={acceptedTerms}
+                        birthDate={birthDate && !birthDateProblem(birthDate) ? isoDay(birthDate) : undefined}
                         onSuccess={(user) => {
                             if (user.role === 'vendor') {
                                 navigation.navigate('VendorProfileCompletion', {
@@ -341,6 +358,7 @@ const getStyles = (colors: any) =>
         termsRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginBottom: SPACING.md },
         checkbox: { width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
         checkboxOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+        dobHint: { fontSize: FONT_SIZES.xs, lineHeight: 17, color: colors.textSecondary, marginTop: 6 },
         termsText: { flex: 1, fontSize: FONT_SIZES.sm, lineHeight: 20, color: colors.textSecondary },
         termsLink: { color: colors.primary, fontWeight: '700', textDecorationLine: 'underline' },
         container: {
