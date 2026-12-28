@@ -58,6 +58,22 @@ export function detectFileType(buf: Buffer): Detected | null {
     return null;
 }
 
+/** Voice-overs: an MP4/M4A audio file (what the phone's recorder makes), at most 3 MB. */
+export const MAX_VOICE_BYTES = 3 * 1024 * 1024;
+export function decodeVoice(base64Data: unknown): { buffer: Buffer; mime: string; ext: string } {
+    if (typeof base64Data !== 'string' || !base64Data) throw new UploadError('No voice-over received');
+    const buffer = Buffer.from(base64Data.replace(/^data:[^;,]*;base64,/, ''), 'base64');
+    if (buffer.length < 12 || buffer.subarray(4, 8).toString('latin1') !== 'ftyp') {
+        throw new UploadError('The voice-over must be an M4A recording', 415);
+    }
+    const brand = buffer.subarray(8, 12).toString('latin1');
+    if (['heic', 'heix', 'hevc', 'mif1', 'msf1', 'avif', 'qt  '].includes(brand)) {
+        throw new UploadError('The voice-over must be an M4A recording', 415);
+    }
+    if (buffer.length > MAX_VOICE_BYTES) throw new UploadError('The voice-over is too long (max 3 MB).', 413);
+    return { buffer, mime: 'audio/mp4', ext: '.m4a' };
+}
+
 /** Decode a base64 string (with or without a data: prefix) and validate type + size. */
 export function decodeUpload(base64Data: unknown, allowed: FileKind[]): { buffer: Buffer } & Detected {
     if (typeof base64Data !== 'string' || base64Data.length === 0) {

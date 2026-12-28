@@ -204,6 +204,7 @@ router.get('/:id/posts', optionalAuthenticateUser, async (req: Request, res: Res
         for (let i = 0; i < ids.length; i += 30) chunks.push(ids.slice(i, i + 30));
         const snaps = await Promise.all(chunks.map(ch => db.collection('posts').where('authorId', 'in', ch).limit(60).get()));
         const posts = snaps.flatMap(s => s.docs.map(d => ({ id: d.id, ...(d.data() as any) })))
+            .filter(p => p.type !== 'repost')
             .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
             .slice(0, 40);
         const people = await getDisplayProfiles(posts.map(p => p.authorId || p.vendorId));

@@ -90,12 +90,22 @@ export async function deleteAccountData(uid: string): Promise<{ deletedDocuments
 
     // Posts they published, with all their comments (incl. legacy sub-collection copies)
     const ownPosts = new Map<string, Ref>();
+    const ownPostData = new Map<string, any>();
     for (const field of ['vendorId', 'authorId']) {
-        (await db.collection('posts').where(field, '==', uid).get()).docs.forEach(d => ownPosts.set(d.id, d.ref));
+        (await db.collection('posts').where(field, '==', uid).get()).docs.forEach(d => { ownPosts.set(d.id, d.ref); ownPostData.set(d.id, d.data()); });
     }
+    const repostFixes: string[] = [];
     for (const [postId, ref] of ownPosts) {
+        const data = ownPostData.get(postId) || {};
+        if (data.type === 'repost') {
+            // Their repost of someone else's post: that post's repost count drops
+            if (data.repostOf && !ownPosts.has(String(data.repostOf))) repostFixes.push(String(data.repostOf));
+            continue;
+        }
         toDelete.push(...await withSubcollection(ref, 'comments'));
         toDelete.push(...await refsOf(db.collection('comments').where('postId', '==', postId)));
+        // Other people's reposts of their posts go too
+        toDelete.push(...await refsOf(db.collection('posts').where('repostOf', '==', postId)));
     }
 
     // Comments they wrote on other people's posts (those posts' comment counters are corrected)
@@ -172,6 +182,9 @@ export async function deleteAccountData(uid: string): Promise<{ deletedDocuments
     }
     for (const { ref, n } of replyCountFixes.values()) {
         await ref.update({ replyCount: FieldValue.increment(-n) }).catch(() => {}); // comment may be gone
+    }
+    for (const postId of repostFixes) {
+        await db.collection('posts').doc(postId).update({ repostsCount: FieldValue.increment(-1), repostedBy: FieldValue.arrayRemove(uid) }).catch(() => {});
     }
 
     await deleteUserFiles(uid);

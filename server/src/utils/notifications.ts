@@ -9,6 +9,7 @@ import { db } from '../config/firebase';
  * the history the user can scroll back through.
  */
 export type NotificationType =
+    | 'repost'
     | 'missed_call'
     | 'review'
     | 'verification_approved'

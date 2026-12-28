@@ -52,7 +52,7 @@ async function checkTarget(type: PromotionType, placement: Placement, targetId: 
         need(doc.exists, 'That post no longer exists', 404);
         const p = doc.data() as any;
         const isVideo = p.type === 'reel' || p.type === 'showcase';
-        need(p.type !== 'community' && p.authorType !== 'client', 'Only business posts can be promoted');
+        need(p.type !== 'community' && p.type !== 'repost' && p.authorType !== 'client', 'Only business posts can be promoted');
         need(type === 'showcase' ? isVideo : true, 'Only Showcase videos can be promoted in Showcase');
         return { vendorId: p.vendorId || p.authorId || null };
     }

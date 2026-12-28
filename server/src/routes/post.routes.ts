@@ -9,6 +9,7 @@ import { createNotification } from '../utils/notifications';
 import { notifyUser } from '../utils/pushNotifications';
 import { writeLimiter, uploadLimiter } from '../utils/rateLimiter';
 import { storage } from '../config/firebase';
+import { resolveMediaEdits } from '../utils/mediaEdits';
 
 const router = Router();
 
@@ -40,7 +41,7 @@ function matchesCategory(post: any, wanted: string) {
  * private fields (who liked it). Dead image links from the old server disk are dropped.
  */
 export function presentPost(p: any, viewerId: string | undefined, people: Map<string, any>) {
-    const { likedBy, ...rest } = p;
+    const { likedBy, repostedBy, ...rest } = p;
     const author = people.get(p.authorId || p.vendorId);
     const media: string[] = (Array.isArray(p.mediaUrls) && p.mediaUrls.length ? p.mediaUrls : [p.mediaUrl])
         .map((u: any) => usableImage(u)).filter(Boolean);
@@ -58,7 +59,36 @@ export function presentPost(p: any, viewerId: string | undefined, people: Map<st
         likesCount: Math.max(0, Number(p.likesCount) || 0),
         commentsCount: Math.max(0, Number(p.commentsCount) || 0),
         isLiked: Boolean(viewerId && Array.isArray(likedBy) && likedBy.includes(viewerId)),
+        repostsCount: Math.max(0, Number(p.repostsCount) || 0),
+        isReposted: Boolean(viewerId && Array.isArray(repostedBy) && repostedBy.includes(viewerId)),
+        mediaEdits: Array.isArray(p.mediaEdits) ? p.mediaEdits : null,
+        // Owners can switch these off per post; on unless turned off
+        allowDownload: p.allowDownload !== false,
+        allowRepost: p.allowRepost !== false,
     };
+}
+
+/**
+ * Reposts are their own small posts ({ type: 'repost', repostOf, caption = the reposter's
+ * comment }). For the app each one carries the original post as `original`; reposts whose
+ * original is gone, hidden or by someone the viewer blocked are dropped.
+ */
+export async function withOriginals(posts: any[], viewerId: string | undefined, blocked: string[], people: Map<string, any>) {
+    const ids = [...new Set(posts.filter(p => p.type === 'repost' && p.repostOf).map(p => String(p.repostOf)))];
+    if (!ids.length) return posts.map(p => presentPost(p, viewerId, people));
+    const docs = await Promise.all(ids.map(id => db.collection('posts').doc(id).get()));
+    const originals = new Map<string, any>();
+    for (const d of docs) if (d.exists) originals.set(d.id, { id: d.id, ...(d.data() as any) });
+    const more = await getDisplayProfiles([...originals.values()].map(o => o.authorId || o.vendorId).filter(uid => !people.has(uid)));
+    more.forEach((v, k) => people.set(k, v));
+    const out: any[] = [];
+    for (const p of posts) {
+        if (p.type !== 'repost') { out.push(presentPost(p, viewerId, people)); continue; }
+        const o = originals.get(String(p.repostOf));
+        if (!o || o.type === 'repost' || !isDisplayable(o) || blocked.includes(o.authorId) || blocked.includes(o.vendorId)) continue;
+        out.push({ ...presentPost(p, viewerId, people), original: presentPost(o, viewerId, people) });
+    }
+    return out;
 }
 
 /**
@@ -66,6 +96,7 @@ export function presentPost(p: any, viewerId: string | undefined, people: Map<st
  * (some older uploads were lost from the old server disk). Community posts may be text-only.
  */
 export function isDisplayable(p: any): boolean {
+    if (p.type === 'repost') return Boolean(p.repostOf); // checked against the original in withOriginals
     if (p.type === 'community' || p.authorType === 'client') return true;
     const media = (Array.isArray(p.mediaUrls) && p.mediaUrls.length ? p.mediaUrls : [p.mediaUrl]);
     return media.some((u: any) => Boolean(usableImage(u)));
@@ -127,11 +158,11 @@ router.get('/feed', optionalAuthenticateUser, async (req: Request, res: Response
             filter: p => isDisplayable(p) &&
                 !blocked.includes(p.authorId) && !blocked.includes(p.vendorId) &&
                 (type === 'all' || p.type === type) &&
-                (!category || category === 'All' || matchesCategory(p, category)),
+                (!category || category === 'All' || (p.type !== 'repost' && matchesCategory(p, category))),
         });
 
         const people = await getDisplayProfiles(page.map(p => p.authorId || p.vendorId));
-        const posts = page.map(p => presentPost(p, viewerId, people));
+        const posts = await withOriginals(page, viewerId, blocked, people);
         res.status(200).json({ posts, count: posts.length, nextCursor });
     } catch (error: any) {
         console.error('Get feed error:', error);
@@ -177,7 +208,7 @@ router.get('/vendor/:vendorId', optionalAuthenticateUser, async (req: Request, r
         const page = remaining.slice(0, limit);
 
         const people = await getDisplayProfiles([req.params.vendorId]);
-        const posts = page.map(p => presentPost(p, viewerId, people));
+        const posts = await withOriginals(page, viewerId, await blockedFor(viewerId), people);
         res.status(200).json({
             posts,
             count: posts.length,
@@ -198,7 +229,9 @@ router.get('/:id', optionalAuthenticateUser, async (req: Request, res: Response)
         if (!doc.exists) return res.status(404).json({ error: 'Post not found' });
         const p = { id: doc.id, ...(doc.data() as any) };
         const people = await getDisplayProfiles([p.authorId || p.vendorId]);
-        res.status(200).json({ post: presentPost(p, req.user?.uid, people) });
+        const [post] = await withOriginals([p], req.user?.uid, await blockedFor(req.user?.uid), people);
+        if (!post) return res.status(404).json({ error: 'Post not found' });
+        res.status(200).json({ post });
     } catch (error: any) {
         console.error('Get post error:', error);
         res.status(500).json({ error: 'Failed to fetch post' });
@@ -299,6 +332,8 @@ router.post('/', authenticateUser, writeLimiter, async (req: Request, res: Respo
         }
 
         media = await resolveMedia(media, creatorId);
+        // Text on the pictures and voice-overs (applied when shown)
+        const mediaEdits = await resolveMediaEdits(b.mediaEdits, media.length, creatorId);
 
         // Cover image: an uploaded still (base64 image) or an https link; otherwise the first media item
         let thumb: string | null = null;
@@ -342,6 +377,9 @@ router.post('/', authenticateUser, writeLimiter, async (req: Request, res: Respo
             category: isCommunity ? 'Community' : (str(b.category, 80) || vendorCategory),
             tags,
             videoOptions,
+            mediaEdits,
+            allowDownload: b.allowDownload !== false,
+            allowRepost: b.allowRepost !== false,
             likesCount: 0,
             commentsCount: 0,
             likedBy: [],
@@ -548,24 +586,173 @@ router.delete('/:id', authenticateUser, async (req: Request, res: Response) => {
     }
 });
 
+const MAX_REPOST_COMMENT = 500;
+const repostIdFor = (uid: string, originalId: string) => `repost_${uid}_${originalId}`.slice(0, 700);
+
+/**
+ * @route   POST /api/posts/:id/repost { comment? }
+ * @desc    Repost someone's post to your followers' feed, optionally with your own comment.
+ *          Reposting again just changes the comment. Reposting a repost reposts the original.
+ */
+router.post('/:id/repost', authenticateUser, writeLimiter, async (req: Request, res: Response) => {
+    try {
+        const uid = req.user!.uid;
+        const comment = str(req.body?.comment, MAX_REPOST_COMMENT + 1);
+        if (comment.length > MAX_REPOST_COMMENT) return res.status(400).json({ error: `Comments can be at most ${MAX_REPOST_COMMENT} characters` });
+
+        let target = await db.collection('posts').doc(req.params.id).get();
+        if (target.exists && target.data()!.type === 'repost') target = await db.collection('posts').doc(String(target.data()!.repostOf)).get();
+        if (!target.exists || !isDisplayable({ id: target.id, ...target.data() })) return res.status(404).json({ error: 'Post not found' });
+        const o = target.data()!;
+        const ownerId = o.authorId || o.vendorId;
+        if (ownerId === uid) return res.status(400).json({ error: "You can't repost your own post" });
+        if (o.allowRepost === false) return res.status(403).json({ error: 'The owner has turned off reposting for this post' });
+        const [owner, me] = await Promise.all([getDisplayProfile(ownerId), getDisplayProfile(uid)]);
+        if (owner.blockedUserIds.includes(uid) || me.blockedUserIds.includes(ownerId)) return res.status(403).json({ error: 'You cannot repost this post' });
+
+        const repostRef = db.collection('posts').doc(repostIdFor(uid, target.id));
+        const now = new Date().toISOString();
+        const created = await db.runTransaction(async tx => {
+            const existing = await tx.get(repostRef);
+            if (existing.exists) {
+                tx.update(repostRef, { caption: comment, updatedAt: now });
+                return false;
+            }
+            tx.set(repostRef, {
+                id: repostRef.id,
+                type: 'repost',
+                repostOf: target.id,
+                authorId: uid,
+                vendorId: uid,
+                authorType: me.role === 'vendor' ? 'vendor' : 'client',
+                vendorName: me.name,
+                caption: comment,
+                mediaUrl: null,
+                mediaUrls: [],
+                mediaCount: 0,
+                likesCount: 0,
+                commentsCount: 0,
+                likedBy: [],
+                createdAt: now,
+                updatedAt: now,
+            });
+            tx.update(target.ref, { repostsCount: FieldValue.increment(1), repostedBy: FieldValue.arrayUnion(uid) });
+            return true;
+        });
+
+        if (created) notifyRepost(ownerId, me, target.id, comment).catch(e => console.warn('Repost note:', e?.message));
+        res.status(created ? 201 : 200).json({ reposted: true, repostId: repostRef.id, repostsCount: Math.max(0, (Number(o.repostsCount) || 0) + (created ? 1 : 0)) });
+    } catch (error: any) {
+        console.error('Repost error:', error);
+        res.status(500).json({ error: 'Failed to repost' });
+    }
+});
+
+/**
+ * @route   DELETE /api/posts/:id/repost — undo your repost (:id is the original or your repost)
+ */
+router.delete('/:id/repost', authenticateUser, writeLimiter, async (req: Request, res: Response) => {
+    try {
+        const uid = req.user!.uid;
+        let originalId = req.params.id;
+        const given = await db.collection('posts').doc(req.params.id).get();
+        if (given.exists && given.data()!.type === 'repost') originalId = String(given.data()!.repostOf);
+        const removed = await undoRepost(uid, originalId);
+        if (!removed) return res.status(404).json({ error: "You haven't reposted this" });
+        res.status(200).json({ reposted: false });
+    } catch (error: any) {
+        console.error('Undo repost error:', error);
+        res.status(500).json({ error: 'Failed to undo the repost' });
+    }
+});
+
+async function undoRepost(uid: string, originalId: string): Promise<boolean> {
+    const repostRef = db.collection('posts').doc(repostIdFor(uid, originalId));
+    const originalRef = db.collection('posts').doc(originalId);
+    return db.runTransaction(async tx => {
+        const [r, o] = await Promise.all([tx.get(repostRef), tx.get(originalRef)]);
+        if (!r.exists) return false;
+        tx.delete(repostRef);
+        if (o.exists) {
+            tx.update(originalRef, {
+                repostsCount: Math.max(0, (Number(o.data()!.repostsCount) || 0) - 1),
+                repostedBy: FieldValue.arrayRemove(uid),
+            });
+        }
+        return true;
+    });
+}
+
+/**
+ * @route   PATCH /api/posts/:id/settings { allowDownload?, allowRepost? } — owner or admin
+ */
+router.patch('/:id/settings', authenticateUser, writeLimiter, async (req: Request, res: Response) => {
+    try {
+        const ref = db.collection('posts').doc(req.params.id);
+        const doc = await ref.get();
+        if (!doc.exists || doc.data()!.type === 'repost') return res.status(404).json({ error: 'Post not found' });
+        const p = doc.data()!;
+        if (p.authorId !== req.user!.uid && p.vendorId !== req.user!.uid && !req.user!.isAdmin) {
+            return res.status(403).json({ error: 'You can only change your own posts' });
+        }
+        const update: Record<string, any> = {};
+        for (const k of ['allowDownload', 'allowRepost']) {
+            if (req.body?.[k] !== undefined) {
+                if (typeof req.body[k] !== 'boolean') return res.status(400).json({ error: `${k} must be true or false` });
+                update[k] = req.body[k];
+            }
+        }
+        if (!Object.keys(update).length) return res.status(400).json({ error: 'Nothing to change' });
+        await ref.update({ ...update, updatedAt: new Date().toISOString() });
+        res.status(200).json({ allowDownload: (update.allowDownload ?? p.allowDownload) !== false, allowRepost: (update.allowRepost ?? p.allowRepost) !== false });
+    } catch (error: any) {
+        console.error('Post settings error:', error);
+        res.status(500).json({ error: 'Failed to save' });
+    }
+});
+
+/** "X reposted your post": in-app notification + push. Best effort. */
+async function notifyRepost(toUid: string, by: { uid: string; name: string; avatar?: string | null }, postId: string, comment: string) {
+    const body = comment ? (comment.length > 140 ? comment.slice(0, 139) + '…' : comment) : 'Tap to see it';
+    await createNotification(toUid, {
+        type: 'repost',
+        title: `${by.name} reposted your post`,
+        body,
+        actorId: by.uid,
+        actorName: by.name,
+        actorAvatar: by.avatar || null,
+        data: { postId },
+    }, `repost_${by.uid}_${postId}`);
+    await notifyUser(toUid, `${by.name} reposted your post`, body, { type: 'repost', postId }).catch(() => false);
+}
+
 // ─── Shared deletion helpers (also used by moderation) ──────────────────────
 
 /** Delete a post, all its comments (incl. any legacy sub-collection copies) and its uploaded media. */
 export async function deletePostAndComments(postId: string): Promise<void> {
     const postRef = db.collection('posts').doc(postId);
     const post = await postRef.get();
+    // A repost: just take it down and correct the original's count
+    if (post.exists && post.data()!.type === 'repost') {
+        const d = post.data()!;
+        if (!(await undoRepost(d.authorId, String(d.repostOf)))) await postRef.delete();
+        return;
+    }
+    // The original's reposts go with it
+    const reposts = await db.collection('posts').where('repostOf', '==', postId).get();
     const [comments, legacy] = await Promise.all([
         db.collection('comments').where('postId', '==', postId).get(),
         postRef.collection('comments').get(),
     ]);
-    const refs = [...comments.docs.map(d => d.ref), ...legacy.docs.map(d => d.ref), postRef];
+    const refs = [...comments.docs.map(d => d.ref), ...legacy.docs.map(d => d.ref), ...reposts.docs.map(d => d.ref), postRef];
     for (let i = 0; i < refs.length; i += 400) {
         const batch = db.batch();
         refs.slice(i, i + 400).forEach(r => batch.delete(r));
         await batch.commit();
     }
     // Remove the post's own uploaded files (external links are left alone)
-    const media: string[] = post.exists ? [...(post.data()!.mediaUrls || []), post.data()!.mediaUrl, post.data()!.thumbnailUrl] : [];
+    const voices = post.exists && Array.isArray(post.data()!.mediaEdits) ? post.data()!.mediaEdits.map((e: any) => e?.voice?.url) : [];
+    const media: string[] = post.exists ? [...(post.data()!.mediaUrls || []), post.data()!.mediaUrl, post.data()!.thumbnailUrl, ...voices] : [];
     const paths = [...new Set(media.map(storagePathOf).filter((p): p is string => Boolean(p)))];
     await Promise.all(paths.map(p => storage.bucket().file(p).delete().catch(() => {})));
 }
