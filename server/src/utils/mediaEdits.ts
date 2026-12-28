@@ -21,7 +21,7 @@ const clamp = (v: unknown, lo: number, hi: number, dflt: number) => {
 
 export interface TextOverlay { text: string; x: number; y: number; size: number; color: string; font: string; bg: boolean }
 export interface VoiceOver { url: string; volume: number; originalVolume: number; duration: number }
-export interface MediaEdit { overlays: TextOverlay[]; voice: VoiceOver | null }
+export interface MediaEdit { overlays: TextOverlay[]; voice: VoiceOver | null; aspect: number | null }
 
 export function cleanOverlays(raw: unknown): TextOverlay[] {
     if (!Array.isArray(raw)) return [];
@@ -70,7 +70,9 @@ export async function resolveMediaEdits(raw: unknown, count: number, creatorId: 
                 duration: clamp(e.voice.duration, 0, 600, 0),
             };
         }
-        if (overlays.length || voice) { any = true; out.push({ overlays, voice }); } else out.push(null);
+        // width / height of the picture the text was placed on (to line it up when cropped)
+        const aspect = e.aspect === undefined || e.aspect === null ? null : clamp(e.aspect, 0.2, 5, 1);
+        if (overlays.length || voice) { any = true; out.push({ overlays, voice, aspect }); } else out.push(null);
     }
     return any ? out : null;
 }

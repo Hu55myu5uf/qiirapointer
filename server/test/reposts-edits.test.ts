@@ -34,6 +34,7 @@ describe('text and voice-overs on posts', () => {
         expect(res.status).toBe(201);
         const e = res.body.post.mediaEdits[0];
         expect(e.overlays).toEqual([{ text: '50% off today', x: 0.5, y: 1, size: 0.2, color: '#FFFFFF', font: 'classic', bg: true }]);
+        expect(e.aspect).toBeNull();
         expect(e.voice.url).toMatch(/^https:\/\/firebasestorage/);
         expect(e.voice.originalVolume).toBe(1);
         expect(res.body.post.allowDownload).toBe(true);
