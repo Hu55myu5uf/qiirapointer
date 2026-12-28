@@ -32,7 +32,10 @@ import { postAPI, moderationAPI } from '../services/api';
 import CommentsSheet from '../components/CommentsSheet';
 import { useUploadStore } from '../store/uploadStore';
 import { useMediaComposer } from '../hooks/useMediaComposer';
-import { useCreativeTools, buildMediaEdits } from '../hooks/useCreativeTools';
+import { useCreativeTools, buildMediaEdits, photoForUpload } from '../hooks/useCreativeTools';
+import { filterStyle, hasFilter } from '../utils/filters';
+import FilterTint from '../components/FilterTint';
+import { FILTERS_AVAILABLE } from '../utils/bakeFilter';
 import TextOverlays from '../components/TextOverlays';
 import { PickedMedia } from '../utils/pickMedia';
 import { sharePost, shareVendorProfile } from '../services/shareService';
@@ -96,7 +99,7 @@ function PostMediaCarousel({ item, colors, styles, isActive = false, muted = tru
                 <View style={styles.postMedia}>
                     {poster ? <Image source={{ uri: poster }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : null}
                     {playing ? (
-                        <ShowcaseVideo uri={url} shouldPlay isMuted={muted} options={idx === 0 ? item.videoOptions : undefined} voice={edit?.voice} />
+                        <ShowcaseVideo uri={url} shouldPlay isMuted={muted} options={idx === 0 ? item.videoOptions : undefined} voice={edit?.voice} filter={edit?.filter} />
                     ) : (
                         <View style={styles.playHint}><Ionicons name="play" size={28} color="#fff" /></View>
                     )}
@@ -424,7 +427,7 @@ export default function ExploreScreen({ navigation, route }: any) {
                 caption: clientPostText.trim(),
                 clientPostType: clientPostFlair,
                 taggedVendorName: clientTaggedVendor.trim() || undefined,
-                mediaUrl: clientPostImage || undefined,
+                mediaUrl: (clientPostImage && clientPostMedia ? await photoForUpload(clientPostMedia) : clientPostImage) || undefined,
                 ...(clientPostImage && clientPostMedia ? { mediaEdits: await buildMediaEdits([clientPostMedia]) } : {}),
             });
 
@@ -1364,7 +1367,10 @@ export default function ExploreScreen({ navigation, route }: any) {
                             {/* Photo Preview if chosen */}
                             {clientPostImage ? (
                                 <View style={styles.clientImagePreviewContainer}>
-                                    <Image source={{ uri: clientPostImage }} style={styles.clientImagePreview} />
+                                    <View style={{ width: '100%', height: '100%', overflow: 'hidden', filter: filterStyle(clientPostMedia?.creative?.filter) } as any}>
+                                        <Image source={{ uri: clientPostImage }} style={styles.clientImagePreview} />
+                                    </View>
+                                    <FilterTint filter={clientPostMedia?.creative?.filter} />
                                     <TextOverlays overlays={clientPostMedia?.creative?.overlays} aspect={clientPostMedia?.width && clientPostMedia?.height ? clientPostMedia.width / clientPostMedia.height : null} />
                                     <TouchableOpacity
                                         style={styles.clientImageRemoveBtn}
@@ -1378,6 +1384,12 @@ export default function ExploreScreen({ navigation, route }: any) {
                                                 style={{ height: 32, paddingHorizontal: 12, borderRadius: 16, backgroundColor: clientPostMedia.creative?.overlays?.length ? '#fff' : 'rgba(0,0,0,0.7)', alignItems: 'center', justifyContent: 'center' }}>
                                                 <Text style={{ color: clientPostMedia.creative?.overlays?.length ? '#000' : '#fff', fontWeight: '900' }}>Aa</Text>
                                             </TouchableOpacity>
+                                            {FILTERS_AVAILABLE ? (
+                                                <TouchableOpacity onPress={() => clientCreative.openFilter(clientPostMedia)} accessibilityRole="button" accessibilityLabel="Filters"
+                                                    style={{ height: 32, width: 32, borderRadius: 16, backgroundColor: hasFilter(clientPostMedia.creative?.filter) ? '#fff' : 'rgba(0,0,0,0.7)', alignItems: 'center', justifyContent: 'center' }}>
+                                                    <Ionicons name="color-filter-outline" size={16} color={hasFilter(clientPostMedia.creative?.filter) ? '#000' : '#fff'} />
+                                                </TouchableOpacity>
+                                            ) : null}
                                             {Platform.OS !== 'web' ? (
                                                 <TouchableOpacity onPress={() => clientCreative.openVoice(clientPostMedia)} accessibilityRole="button" accessibilityLabel="Voice-over"
                                                     style={{ height: 32, width: 32, borderRadius: 16, backgroundColor: clientPostMedia.creative?.voice ? '#fff' : 'rgba(0,0,0,0.7)', alignItems: 'center', justifyContent: 'center' }}>

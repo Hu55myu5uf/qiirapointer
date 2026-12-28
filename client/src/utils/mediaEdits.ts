@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import { hasFilter, FilterKey } from './filters';
 
 /**
  * Text on photos/videos and voice-overs. Saved with the post and drawn when it is shown (like the
@@ -33,6 +34,8 @@ export interface MediaEdit {
     voice?: VoiceOver | null;
     /** width / height of the picture the text was placed on */
     aspect?: number | null;
+    /** Videos: filter applied while playing. Photos: chosen filter, baked in before upload. */
+    filter?: FilterKey | null;
 }
 
 export const OVERLAY_COLORS = ['#FFFFFF', '#000000', '#B28A45', '#EF4444', '#F59E0B', '#10B981', '#3B82F6', '#A855F7', '#EC4899'];
@@ -62,4 +65,4 @@ export function contrastOn(hex: string) {
     return (r * 299 + g * 587 + b * 114) / 1000 > 150 ? '#000000' : '#FFFFFF';
 }
 
-export const hasEdits = (e?: MediaEdit | null) => Boolean(e && ((e.overlays && e.overlays.length) || e.voice));
+export const hasEdits = (e?: MediaEdit | null) => Boolean(e && ((e.overlays && e.overlays.length) || e.voice || hasFilter(e.filter)));

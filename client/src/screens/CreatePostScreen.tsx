@@ -31,7 +31,10 @@ import { uploadVideo, imageFileAsDataUri, MAX_VIDEO_SECONDS } from '../utils/vid
 import { useMediaComposer } from '../hooks/useMediaComposer';
 import { PickedMedia, newMediaId } from '../utils/pickMedia';
 import { useUploadStore } from '../store/uploadStore';
-import { useCreativeTools, buildMediaEdits } from '../hooks/useCreativeTools';
+import { useCreativeTools, buildMediaEdits, photoForUpload } from '../hooks/useCreativeTools';
+import { filterStyle, hasFilter } from '../utils/filters';
+import FilterTint from '../components/FilterTint';
+import { bakeImageFilter, FILTERS_AVAILABLE } from '../utils/bakeFilter';
 import TextOverlays from '../components/TextOverlays';
 
 const CATEGORIES = POPULAR_CATEGORIES.filter(c => c !== 'All');
@@ -157,7 +160,7 @@ export default function CreatePostScreen({ navigation }: any) {
             const allUrls: string[] = [];
             let videoNo = 0;
             for (const m of items) {
-                if (m.type !== 'video') { allUrls.push(m.dataUri || m.uri); continue; }
+                if (m.type !== 'video') { allUrls.push(await photoForUpload(m)); continue; }
                 videoNo += 1;
                 const label = videos.length > 1 ? `Uploading video ${videoNo} of ${videos.length}` : 'Uploading video';
                 const ref = await uploadVideo(m.uri, {
@@ -172,7 +175,11 @@ export default function CreatePostScreen({ navigation }: any) {
             // Edits and cover of the first video
             const edits = firstVideo?.edits;
             const mediaEdits = await buildMediaEdits(items);
-            const thumbnailData = edits?.coverUri ? await imageFileAsDataUri(edits.coverUri).catch(() => undefined) : undefined;
+            // The cover shows the video's filter too
+            const coverFiltered = edits?.coverUri && hasFilter(firstVideo?.creative?.filter)
+                ? await bakeImageFilter(edits.coverUri, firstVideo!.creative!.filter)
+                : null;
+            const thumbnailData = coverFiltered || (edits?.coverUri ? await imageFileAsDataUri(edits.coverUri).catch(() => undefined) : undefined);
 
             await postAPI.createPost({
                 vendorId,
@@ -201,11 +208,14 @@ export default function CreatePostScreen({ navigation }: any) {
         <View style={styles.mediaItemContainer}>
             {item.type === 'video' ? (
                 item.edits?.coverUri
-                    ? <Image source={{ uri: item.edits.coverUri }} style={styles.mediaItemImage} resizeMode="cover" />
+                    ? <View style={[styles.mediaItemImage, { overflow: 'hidden', filter: filterStyle(item.creative?.filter) } as any]}><Image source={{ uri: item.edits.coverUri }} style={StyleSheet.absoluteFill} resizeMode="cover" /><FilterTint filter={item.creative?.filter} /></View>
                     : <View style={[styles.mediaItemImage, { backgroundColor: '#000', alignItems: 'center', justifyContent: 'center' }]}><ActivityIndicator color="#fff" /></View>
             ) : (
                 <TouchableOpacity onPress={handleEditAll} accessibilityRole="button" accessibilityLabel="Crop or reorder">
-                    <Image source={{ uri: item.uri }} style={styles.mediaItemImage} resizeMode="cover" />
+                    <View style={[styles.mediaItemImage, { overflow: 'hidden', filter: filterStyle(item.creative?.filter) } as any]}>
+                        <Image source={{ uri: item.uri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                    </View>
+                    <FilterTint filter={item.creative?.filter} />
                 </TouchableOpacity>
             )}
             {/* Index badge */}
@@ -235,6 +245,16 @@ export default function CreatePostScreen({ navigation }: any) {
                 >
                     <Text style={[styles.creativeText, item.creative?.overlays?.length ? { color: '#000' } : null]}>Aa</Text>
                 </TouchableOpacity>
+                {FILTERS_AVAILABLE ? (
+                    <TouchableOpacity
+                        style={[styles.creativeBtn, hasFilter(item.creative?.filter) ? styles.creativeBtnOn : null]}
+                        onPress={() => creative.openFilter(item)}
+                        accessibilityRole="button"
+                        accessibilityLabel="Filters"
+                    >
+                        <Ionicons name="color-filter-outline" size={15} color={hasFilter(item.creative?.filter) ? '#000' : '#fff'} />
+                    </TouchableOpacity>
+                ) : null}
                 {Platform.OS !== 'web' ? (
                     <TouchableOpacity
                         style={[styles.creativeBtn, item.creative?.voice ? styles.creativeBtnOn : null]}

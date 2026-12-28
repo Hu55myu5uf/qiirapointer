@@ -2,11 +2,13 @@ import { Platform, Alert, Linking } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as MediaLibrary from 'expo-media-library/legacy';
 
 /**
  * "Save" a post's photos and videos to the phone.
- *  - Android: into a folder the person picks once (e.g. Download or Pictures), remembered after.
- *    Uses Android's own folder picker, so Pointer needs no storage permission.
+ *  - Android: straight into the phone's gallery. Android 13+ needs no permission for this; older
+ *    phones are asked once to allow saving (write only; Pointer never reads the gallery).
+ *    If that is refused or fails, it falls back to a folder the person picks once.
  *  - iPhone: the share sheet ("Save Image" / "Save Video").
  *  - Web: the browser downloads the file.
  * For now this is the original file (without text or voice-over added in Pointer).
@@ -30,6 +32,24 @@ async function pickFolder(): Promise<string | null> {
     if (!perm.granted) return null;
     await AsyncStorage.setItem(DIR_KEY, perm.directoryUri);
     return perm.directoryUri;
+}
+
+/** Into the gallery. False when not possible (then the folder way is used). */
+async function saveToGallery(local: string): Promise<boolean> {
+    try {
+        if (Number(Platform.Version) < 33) {
+            const perm = await MediaLibrary.getPermissionsAsync(true);
+            if (!perm.granted) {
+                if (!perm.canAskAgain) return false;
+                if (!(await MediaLibrary.requestPermissionsAsync(true)).granted) return false;
+            }
+        }
+        await MediaLibrary.saveToLibraryAsync(local);
+        return true;
+    } catch (e) {
+        console.warn('Gallery save error:', e);
+        return false;
+    }
 }
 
 async function saveAndroid(local: string, info: ReturnType<typeof fileInfo>, retry = true): Promise<boolean> {
@@ -69,6 +89,7 @@ export async function downloadPostMedia(urls: string[], postId: string): Promise
 
     let saved = 0;
     let cancelled = false;
+    let toFolder = false; // some went to the chosen folder instead of the gallery
     for (const [i, url] of list.entries()) {
         const info = fileInfo(url, postId, i);
         const local = `${FileSystem.cacheDirectory}${info.name}.${info.ext}`;
@@ -76,7 +97,10 @@ export async function downloadPostMedia(urls: string[], postId: string): Promise
             const res = await FileSystem.downloadAsync(url, local);
             if (res.status < 200 || res.status >= 300) throw new Error(`HTTP ${res.status}`);
             if (Platform.OS === 'android') {
-                if (!(await saveAndroid(res.uri, info))) { cancelled = true; break; } // folder choice cancelled
+                if (!(await saveToGallery(res.uri))) {
+                    toFolder = true;
+                    if (!(await saveAndroid(res.uri, info))) { cancelled = true; break; } // folder choice cancelled
+                }
             } else {
                 await Sharing.shareAsync(res.uri, { mimeType: info.mime, dialogTitle: 'Save' });
             }
@@ -88,7 +112,8 @@ export async function downloadPostMedia(urls: string[], postId: string): Promise
         }
     }
     if (Platform.OS === 'android' && !cancelled) {
-        if (saved === list.length) Alert.alert('Saved', saved > 1 ? `${saved} files saved to your phone.` : 'Saved to your phone.');
+        const where = toFolder ? 'your phone' : 'your gallery';
+        if (saved === list.length) Alert.alert('Saved', saved > 1 ? `${saved} files saved to ${where}.` : `Saved to ${where}.`);
         else if (saved > 0) Alert.alert('Partly saved', `${saved} of ${list.length} files were saved.`);
         else Alert.alert('Not saved', 'Could not save this. Check your connection and try again.');
     }

@@ -19,6 +19,8 @@ type ViewToken = { item: any; key: string; index?: number | null; isViewable: bo
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useAudioPlayer } from 'expo-audio';
 import TextOverlays from './TextOverlays';
+import { filterStyle, hasFilter } from '../utils/filters';
+import FilterTint from './FilterTint';
 import { LinearGradient } from 'expo-linear-gradient';
 
 // Looping, chrome-less video player driven by play/mute props (expo-video)
@@ -33,7 +35,7 @@ export type VideoOptions = { muted?: boolean; start?: number; end?: number | nul
 
 export type PostVoice = { url?: string; volume?: number; originalVolume?: number; duration?: number } | null | undefined;
 
-export function ShowcaseVideo({ uri, shouldPlay, isMuted, options, voice }: { uri: string; shouldPlay: boolean; isMuted: boolean; options?: VideoOptions; voice?: PostVoice }) {
+export function ShowcaseVideo({ uri, shouldPlay, isMuted, options, voice, filter }: { uri: string; shouldPlay: boolean; isMuted: boolean; options?: VideoOptions; voice?: PostVoice; filter?: string | null }) {
     const start = Math.max(0, Number(options?.start) || 0);
     const end = options?.end && options.end > start ? options.end : null;
     const forceMuted = options?.muted === true;
@@ -86,12 +88,20 @@ export function ShowcaseVideo({ uri, shouldPlay, isMuted, options, voice }: { ur
 
     return (
         <>
-            <VideoView
-                player={player}
-                style={StyleSheet.absoluteFill}
-                contentFit="cover"
-                nativeControls={false}
-            />
+            {hasFilter(filter) ? (
+                // A filter needs the video drawn as part of the screen (texture view) to apply
+                <View style={[StyleSheet.absoluteFill, { filter: filterStyle(filter) } as any]}>
+                    <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} surfaceType="textureView" />
+                </View>
+            ) : (
+                <VideoView
+                    player={player}
+                    style={StyleSheet.absoluteFill}
+                    contentFit="cover"
+                    nativeControls={false}
+                />
+            )}
+            <FilterTint filter={filter} />
             {hasVoice ? <VoiceTrack player={player} voice={voice!} start={start} playing={shouldPlay} muted={isMuted} /> : null}
         </>
     );
@@ -295,6 +305,7 @@ function ShowcaseItemCard({
                         isMuted={isMuted}
                         options={item.videoOptions}
                         voice={item.mediaEdits?.[0]?.voice}
+                        filter={item.mediaEdits?.[0]?.filter}
                     />
                 ) : (
                     <>

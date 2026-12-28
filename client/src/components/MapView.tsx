@@ -2,6 +2,15 @@ import React, { useMemo, useState } from 'react';
 import { MAP_TILES } from '../constants/mapTiles';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Platform } from 'react-native';
 import { WebView } from 'react-native-webview';
+import Constants from 'expo-constants';
+
+/**
+ * Android uses native Google Maps once the app is built with a Google Maps key
+ * (app.json: android.config.googleMaps.apiKey and extra.googleMaps = true). Until then, and on
+ * iPhone for now, the map below (Leaflet + MapTiler in a WebView) is used.
+ */
+const USE_GOOGLE_MAPS = Platform.OS === 'android' && (Constants.expoConfig?.extra as any)?.googleMaps === true;
+const GoogleMap = USE_GOOGLE_MAPS ? require('./GoogleMap').default : null;
 
 export const Marker: React.FC<any> = ({ children, title, description, coordinate }) => {
     return (
@@ -242,7 +251,16 @@ const MapView: React.FC<MapViewProps> = ({
                 </TouchableOpacity>
             </View>
 
-            {viewTab === 'map' ? (
+            {viewTab === 'map' && GoogleMap ? (
+                <View style={styles.mapFrame}>
+                    <GoogleMap
+                        pins={markers}
+                        center={{ latitude: Number(centerLat), longitude: Number(centerLng) }}
+                        showsUserLocation={Boolean(initialRegion) && showsUserLocation}
+                        onOpen={(i: number) => calloutHandlers[i]?.()}
+                    />
+                </View>
+            ) : viewTab === 'map' ? (
                 <View style={styles.mapFrame}>
                     <WebView
                         originWhitelist={['*']}
