@@ -47,12 +47,18 @@
         "android.permission.READ_MEDIA_AUDIO",
         "android.permission.READ_EXTERNAL_STORAGE"
       ],
-      "googleServicesFile": "./google-services.json"
+      "googleServicesFile": "./google-services.json",
+      "config": {
+        "googleMaps": {
+          "apiKey": "AIzaSyC_miOZWSARRW5Fzp7aqRfTfVgtudKLF1I"
+        }
+      }
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
     "extra": {
+      "googleMaps": true,
       "eas": {
         "projectId": "0742bccb-5172-4ff0-b58c-625e7be73b9a"
       }
