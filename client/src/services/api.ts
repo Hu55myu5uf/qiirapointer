@@ -254,7 +254,17 @@ export const postAPI = {
         currency?: string;
         category?: string;
         tags?: string[] | string;
+        videoOptions?: { muted: boolean; start: number; end: number | null };
+        thumbnailData?: string;
+        mediaEdits?: any[];
+        allowDownload?: boolean;
+        allowRepost?: boolean;
     }) => api.post('/posts', data),
+    /** Repost (optionally with your own comment); again = change the comment */
+    repost: (id: string, comment?: string) => api.post(`/posts/${id}/repost`, comment ? { comment } : {}),
+    undoRepost: (id: string) => api.delete(`/posts/${id}/repost`),
+    /** Owner: allow downloads / reposts */
+    updateSettings: (id: string, data: { allowDownload?: boolean; allowRepost?: boolean }) => api.patch(`/posts/${id}/settings`, data),
     create: (data: any) => api.post('/posts', data),
     likePost: (id: string, userId: string) =>
         api.post(`/posts/${id}/like`, { userId }),

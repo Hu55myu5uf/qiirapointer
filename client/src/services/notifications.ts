@@ -108,7 +108,7 @@ export type NotificationTarget =
     | { type: 'call'; callId: string }
     | { type: 'vendor_approval' }
     | { type: 'new_review' }
-    | { type: 'mention' | 'reply'; postId: string }
+    | { type: 'mention' | 'reply' | 'repost'; postId: string }
     | { type: 'review'; vendorId: string }
     | { type: 'event'; eventId: string }
     | { type: 'promotion'; campaignId?: string; linkKind?: 'vendor' | 'event'; linkId?: string }

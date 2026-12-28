@@ -1,6 +1,7 @@
 import * as ImagePicker from 'expo-image-picker';
 import { Alert, Platform } from 'react-native';
 import type { VideoEdits } from '../components/VideoEditSheet';
+import type { MediaEdit } from './mediaEdits';
 import { MAX_VIDEO_SECONDS } from './videoUpload';
 
 /**
@@ -23,6 +24,7 @@ export interface PickedMedia {
     duration?: number;           // videos, seconds
     edits?: VideoEdits;          // videos: trim / cover / sound
     dataUri?: string;            // images, when the caller asked for base64
+    creative?: MediaEdit;        // text on it, voice-over
 }
 
 export const newMediaId = () => `media_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;

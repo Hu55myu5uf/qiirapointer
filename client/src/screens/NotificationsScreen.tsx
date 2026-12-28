@@ -22,7 +22,7 @@ import { PLACEHOLDER_AVATARS } from '../assets';
 
 type AppNotification = {
     id: string;
-    type: 'missed_call' | 'review' | 'verification_approved' | 'verification_rejected' | 'listing_rejected' | 'mention' | 'reply' | 'community' | 'event' | 'system' | 'consent';
+    type: 'missed_call' | 'review' | 'verification_approved' | 'verification_rejected' | 'listing_rejected' | 'mention' | 'reply' | 'community' | 'event' | 'system' | 'consent' | 'repost';
     title: string;
     body: string;
     actorId?: string | null;
@@ -47,6 +47,7 @@ const ICONS: Record<AppNotification['type'], { name: string; tint: 'error' | 'pr
     community: { name: 'people', tint: 'primary' },
     system: { name: 'information-circle', tint: 'primary' },
     consent: { name: 'people-circle', tint: 'primary' },
+    repost: { name: 'repeat', tint: 'success' },
 };
 
 function ago(iso: string): string {
@@ -158,6 +159,7 @@ export default function NotificationsScreen({ navigation }: any) {
                 return;
             case 'mention':
             case 'reply':
+            case 'repost':
                 if (n.data?.postId) navigation.navigate('Explore', { screen: 'ExploreMain', params: { openPostId: n.data.postId } });
                 return;
         }

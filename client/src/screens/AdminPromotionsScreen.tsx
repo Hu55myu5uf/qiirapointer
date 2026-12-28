@@ -551,7 +551,7 @@ function PostPicker({ vendorId, videosOnly, selected, onSelect }: { vendorId: st
         let live = true;
         postAPI.getVendorPosts(vendorId).then(res => {
             if (!live) return;
-            const list = (res.data?.posts || []).filter((p: any) => p.type !== 'community' &&
+            const list = (res.data?.posts || []).filter((p: any) => p.type !== 'community' && p.type !== 'repost' &&
                 (videosOnly ? (p.type === 'reel' || p.type === 'showcase') : true));
             setPosts(list);
         }).catch(() => live && setPosts([]));

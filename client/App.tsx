@@ -1144,7 +1144,7 @@ function MainApp() {
           params: { conversationId: target.conversationId, otherUserId: target.senderId },
           initial: false,
         }));
-      } else if ((target.type === 'mention' || target.type === 'reply') && target.postId && role !== 'admin') {
+      } else if ((target.type === 'mention' || target.type === 'reply' || target.type === 'repost') && target.postId && role !== 'admin') {
         // "X mentioned you" / "X replied to your comment": open the post's comments
         go(() => nav.navigate('Explore', { screen: 'ExploreMain', params: { openPostId: target.postId } }));
       } else if (target.type === 'event' && target.eventId) {

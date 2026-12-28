@@ -12,6 +12,7 @@ import {
     KeyboardAvoidingView,
     StatusBar,
     FlatList,
+    Switch,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 // Cached, downscaled images (expo-image) with the same props as React Native Image
@@ -30,6 +31,8 @@ import { uploadVideo, imageFileAsDataUri, MAX_VIDEO_SECONDS } from '../utils/vid
 import { useMediaComposer } from '../hooks/useMediaComposer';
 import { PickedMedia, newMediaId } from '../utils/pickMedia';
 import { useUploadStore } from '../store/uploadStore';
+import { useCreativeTools, buildMediaEdits } from '../hooks/useCreativeTools';
+import TextOverlays from '../components/TextOverlays';
 
 const CATEGORIES = POPULAR_CATEGORIES.filter(c => c !== 'All');
 
@@ -54,6 +57,10 @@ export default function CreatePostScreen({ navigation }: any) {
     const [showCategoryModal, setShowCategoryModal] = useState<boolean>(false);
     const [tags, setTags] = useState<string>('');
     const [loading] = useState<boolean>(false);
+    const [allowDownload, setAllowDownload] = useState(true);
+    const [allowRepost, setAllowRepost] = useState(true);
+    // "Aa" text and voice-over on each photo / video
+    const creative = useCreativeTools(setMediaItems);
     const startUpload = useUploadStore(st => st.start);
     // Pick (Android's own photo picker / camera) → crop, order, trim → back here for the caption
     const media = useMediaComposer();
@@ -164,6 +171,7 @@ export default function CreatePostScreen({ navigation }: any) {
 
             // Edits and cover of the first video
             const edits = firstVideo?.edits;
+            const mediaEdits = await buildMediaEdits(items);
             const thumbnailData = edits?.coverUri ? await imageFileAsDataUri(edits.coverUri).catch(() => undefined) : undefined;
 
             await postAPI.createPost({
@@ -176,6 +184,9 @@ export default function CreatePostScreen({ navigation }: any) {
                 currency: 'NGN',
                 category: postCategory,
                 tags: formattedTags,
+                allowDownload,
+                allowRepost,
+                ...(mediaEdits ? { mediaEdits } : {}),
                 ...(firstVideo ? {
                     videoOptions: { muted: Boolean(edits?.muted), start: edits?.start || 0, end: edits?.end ?? null },
                     ...(thumbnailData ? { thumbnailData } : {}),
@@ -213,6 +224,28 @@ export default function CreatePostScreen({ navigation }: any) {
                     <Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>Edit</Text>
                 </TouchableOpacity>
             )}
+            <TextOverlays overlays={item.creative?.overlays} aspect={item.width && item.height ? item.width / item.height : null} />
+            {/* Text and voice-over */}
+            <View style={styles.creativeCol}>
+                <TouchableOpacity
+                    style={[styles.creativeBtn, item.creative?.overlays?.length ? styles.creativeBtnOn : null]}
+                    onPress={() => creative.openText(item)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Add text"
+                >
+                    <Text style={[styles.creativeText, item.creative?.overlays?.length ? { color: '#000' } : null]}>Aa</Text>
+                </TouchableOpacity>
+                {Platform.OS !== 'web' ? (
+                    <TouchableOpacity
+                        style={[styles.creativeBtn, item.creative?.voice ? styles.creativeBtnOn : null]}
+                        onPress={() => creative.openVoice(item)}
+                        accessibilityRole="button"
+                        accessibilityLabel="Voice-over"
+                    >
+                        <Ionicons name="mic" size={14} color={item.creative?.voice ? '#000' : '#fff'} />
+                    </TouchableOpacity>
+                ) : null}
+            </View>
             {/* Remove button */}
             <TouchableOpacity style={styles.mediaItemRemove} onPress={() => handleRemoveMedia(item.id)}>
                 <Ionicons name="close-circle" size={22} color="#FF4444" />
@@ -226,6 +259,7 @@ export default function CreatePostScreen({ navigation }: any) {
             behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
             {media.editor}
+            {creative.modals}
             {/* Header */}
             <View style={styles.header}>
                 <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
@@ -457,6 +491,24 @@ export default function CreatePostScreen({ navigation }: any) {
                     />
                 </View>
 
+                {/* What others may do with the post */}
+                <View style={styles.inputGroup}>
+                    <View style={styles.toggleRow}>
+                        <View style={{ flex: 1 }}>
+                            <Text style={styles.inputLabel}>Allow downloads</Text>
+                            <Text style={styles.toggleHint}>People can save your photos and videos to their phone</Text>
+                        </View>
+                        <Switch value={allowDownload} onValueChange={setAllowDownload} trackColor={{ false: colors.border, true: colors.primaryLight }} thumbColor={allowDownload ? colors.primary : colors.surface} />
+                    </View>
+                    <View style={styles.toggleRow}>
+                        <View style={{ flex: 1 }}>
+                            <Text style={styles.inputLabel}>Allow reposts</Text>
+                            <Text style={styles.toggleHint}>People can share your post with their followers</Text>
+                        </View>
+                        <Switch value={allowRepost} onValueChange={setAllowRepost} trackColor={{ false: colors.border, true: colors.primaryLight }} thumbColor={allowRepost ? colors.primary : colors.surface} />
+                    </View>
+                </View>
+
                 {/* Bottom spacer */}
                 <View style={{ height: 40 }} />
             </ScrollView>
@@ -606,6 +658,12 @@ const getStyles = (colors: any, topInset: number = 0) => {
             paddingVertical: 2,
             borderRadius: BORDER_RADIUS.round,
         },
+        creativeCol: { position: 'absolute', right: 4, bottom: 4, gap: 4 },
+        creativeBtn: { width: 28, height: 28, borderRadius: 14, backgroundColor: 'rgba(0,0,0,0.7)', alignItems: 'center', justifyContent: 'center' },
+        creativeBtnOn: { backgroundColor: '#fff' },
+        creativeText: { color: '#fff', fontWeight: '900', fontSize: 12 },
+        toggleRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm, paddingVertical: 6 },
+        toggleHint: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
         mediaItemRemove: {
             position: 'absolute',
             top: 2,

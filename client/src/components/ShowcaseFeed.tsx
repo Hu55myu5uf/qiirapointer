@@ -17,6 +17,8 @@ import { Image } from './CachedImage';
 // Shape of FlatList viewability callbacks (no longer exported by react-native's types)
 type ViewToken = { item: any; key: string; index?: number | null; isViewable: boolean };
 import { useVideoPlayer, VideoView } from 'expo-video';
+import { useAudioPlayer } from 'expo-audio';
+import TextOverlays from './TextOverlays';
 import { LinearGradient } from 'expo-linear-gradient';
 
 // Looping, chrome-less video player driven by play/mute props (expo-video)
@@ -29,23 +31,35 @@ export function isVideoUri(uri?: string | null): boolean {
 
 export type VideoOptions = { muted?: boolean; start?: number; end?: number | null } | null | undefined;
 
-export function ShowcaseVideo({ uri, shouldPlay, isMuted, options }: { uri: string; shouldPlay: boolean; isMuted: boolean; options?: VideoOptions }) {
+export type PostVoice = { url?: string; volume?: number; originalVolume?: number; duration?: number } | null | undefined;
+
+export function ShowcaseVideo({ uri, shouldPlay, isMuted, options, voice }: { uri: string; shouldPlay: boolean; isMuted: boolean; options?: VideoOptions; voice?: PostVoice }) {
     const start = Math.max(0, Number(options?.start) || 0);
     const end = options?.end && options.end > start ? options.end : null;
     const forceMuted = options?.muted === true;
+    const hasVoice = Boolean(voice?.url);
+    const originalVolume = hasVoice ? Math.max(0, Math.min(1, voice?.originalVolume ?? 0.3)) : 1;
+    const videoMuted = isMuted || forceMuted || originalVolume === 0;
 
     const player = useVideoPlayer(uri, (p) => {
         p.loop = !end; // with a trim, looping is done below (back to the trim start)
-        p.muted = isMuted || forceMuted;
+        p.muted = videoMuted;
         if (start > 0) p.currentTime = start;
         if (end) p.timeUpdateEventInterval = 0.25;
+        if (hasVoice) {
+            p.volume = originalVolume;
+            p.timeUpdateEventInterval = 0.25;
+            // Let the voice-over play at the same time as the video
+            try { p.audioMixingMode = 'mixWithOthers'; } catch (_) {}
+        }
     });
 
     useEffect(() => {
         try {
-            player.muted = isMuted || forceMuted;
+            player.muted = videoMuted;
+            if (hasVoice) player.volume = originalVolume;
         } catch (_) {}
-    }, [player, isMuted, forceMuted]);
+    }, [player, videoMuted, originalVolume, hasVoice]);
 
     // Trimmed clip: jump back to the start when the end is reached (or the file ends)
     useEffect(() => {
@@ -71,13 +85,74 @@ export function ShowcaseVideo({ uri, shouldPlay, isMuted, options }: { uri: stri
     }, [player, shouldPlay]);
 
     return (
-        <VideoView
-            player={player}
-            style={StyleSheet.absoluteFill}
-            contentFit="cover"
-            nativeControls={false}
-        />
+        <>
+            <VideoView
+                player={player}
+                style={StyleSheet.absoluteFill}
+                contentFit="cover"
+                nativeControls={false}
+            />
+            {hasVoice ? <VoiceTrack player={player} voice={voice!} start={start} playing={shouldPlay} muted={isMuted} /> : null}
+        </>
     );
+}
+
+/** The voice-over of a video: plays alongside it and is kept in step (incl. loops and trims). */
+function VoiceTrack({ player, voice, start, playing, muted }: { player: any; voice: NonNullable<PostVoice>; start: number; playing: boolean; muted: boolean }) {
+    const audio = useAudioPlayer(voice.url || null);
+    const dur = Number(voice.duration) || 0;
+
+    useEffect(() => {
+        try {
+            audio.muted = muted;
+            audio.volume = Math.max(0, Math.min(1, voice.volume ?? 1));
+        } catch (_) {}
+    }, [audio, muted, voice.volume]);
+
+    const sync = useCallback((videoTime: number, force: boolean) => {
+        try {
+            const at = Math.max(0, videoTime - start);
+            if (dur && at >= dur) return; // the voice has finished for this round
+            if (force || Math.abs((audio.currentTime || 0) - at) > 0.35) audio.seekTo(at);
+            if (!audio.playing) audio.play();
+        } catch (_) {}
+    }, [audio, start, dur]);
+
+    useEffect(() => {
+        if (!playing) { try { audio.pause(); } catch (_) {} return; }
+        sync(player.currentTime || start, true);
+        let last = player.currentTime || start;
+        const onTime = player.addListener('timeUpdate', ({ currentTime }: { currentTime: number }) => {
+            // Went back to the start (loop or trim): the voice starts again too
+            sync(currentTime, currentTime + 0.5 < last);
+            last = currentTime;
+        });
+        const onEnd = player.addListener('playToEnd', () => sync(start, true));
+        return () => {
+            onTime.remove();
+            onEnd.remove();
+            try { audio.pause(); } catch (_) {}
+        };
+    }, [player, audio, playing, start, sync]);
+
+    return null;
+}
+
+/** A voice-over on a photo: plays from the start each time the photo comes on screen. */
+export function PhotoVoice({ voice, playing, muted }: { voice: PostVoice; playing: boolean; muted: boolean }) {
+    const p = useAudioPlayer(voice?.url || null);
+    useEffect(() => {
+        try {
+            p.muted = muted;
+            p.volume = Math.max(0, Math.min(1, voice?.volume ?? 1));
+        } catch (_) {}
+    }, [p, muted, voice?.volume]);
+    useEffect(() => {
+        try {
+            if (playing) { p.seekTo(0); p.play(); } else p.pause();
+        } catch (_) {}
+    }, [p, playing]);
+    return null;
 }
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTheme } from '../context/ThemeContext';
@@ -163,6 +238,7 @@ interface ShowcaseItemProps {
     onAddToCart?: (item: any) => void;
     isInCart?: boolean;
     topInset?: number;
+    onRepost?: (item: any) => void;
 }
 
 function ShowcaseItemCard({
@@ -180,6 +256,7 @@ function ShowcaseItemCard({
     onAddToCart,
     isInCart,
     topInset = 0,
+    onRepost,
 }: ShowcaseItemProps) {
     const videoRef = useRef<any>(null);
     const navigation: any = useNavigation();
@@ -217,14 +294,20 @@ function ShowcaseItemCard({
                         shouldPlay={isActive && !isPaused}
                         isMuted={isMuted}
                         options={item.videoOptions}
+                        voice={item.mediaEdits?.[0]?.voice}
                     />
                 ) : (
-                    <Image
-                        source={{ uri: mediaUri || 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=800' }}
-                        style={StyleSheet.absoluteFill}
-                        resizeMode="cover"
-                    />
+                    <>
+                        <Image
+                            source={{ uri: mediaUri || 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=800' }}
+                            style={StyleSheet.absoluteFill}
+                            resizeMode="cover"
+                        />
+                        {item.mediaEdits?.[0]?.voice ? <PhotoVoice voice={item.mediaEdits[0].voice} playing={isActive && !isPaused} muted={isMuted} /> : null}
+                    </>
                 )}
+                {/* Text written on the video / photo */}
+                <TextOverlays overlays={item.mediaEdits?.[0]?.overlays} aspect={item.mediaEdits?.[0]?.aspect} />
 
                 {/* Subtle gradient vignette at bottom */}
                 <LinearGradient
@@ -318,6 +401,16 @@ function ShowcaseItemCard({
                     </View>
                     <Text style={styles.actionCountText}>Share</Text>
                 </TouchableOpacity>
+
+                {/* Repost */}
+                {onRepost ? (
+                    <TouchableOpacity style={styles.actionButton} onPress={() => onRepost(item)} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={item.isReposted ? 'Reposted' : 'Repost'}>
+                        <View style={styles.actionIconCircle}>
+                            <Ionicons name="repeat" size={26} color={item.isReposted ? '#34D399' : '#FFFFFF'} />
+                        </View>
+                        <Text style={styles.actionCountText}>{item.repostsCount ? item.repostsCount : 'Repost'}</Text>
+                    </TouchableOpacity>
+                ) : null}
 
                 {/* Sound Mute / Unmute */}
                 <TouchableOpacity
@@ -436,6 +529,7 @@ interface ShowcaseFeedProps {
     topInset?: number;
     /** Called when the video on screen changes (index, previous index) */
     onIndexChange?: (index: number, prev: number) => void;
+    onRepost?: (item: any) => void;
 }
 
 export default function ShowcaseFeed({
@@ -452,6 +546,7 @@ export default function ShowcaseFeed({
     refreshing,
     topInset = 0,
     onIndexChange,
+    onRepost,
 }: ShowcaseFeedProps) {
     const { colors } = useTheme();
     const [activeIndex, setActiveIndex] = useState(0);
@@ -524,6 +619,7 @@ export default function ShowcaseFeed({
                         containerHeight={containerHeight}
                         containerWidth={containerWidth}
                         topInset={topInset}
+                        onRepost={onRepost}
                         onToggleMute={() => setIsMuted((prev) => !prev)}
                         onLike={onLike}
                         onComment={onComment}

@@ -227,7 +227,8 @@ export default function VendorDetailsScreen({ route, navigation }: any) {
         setPostsLoading(true);
         try {
             const response = await postAPI.getVendorPosts(vendorId, user?.uid);
-            setPosts(response.data.posts || []);
+            // Their own posts here (reposts show in the feed)
+            setPosts((response.data.posts || []).filter((p: any) => p.type !== 'repost'));
         } catch (error) {
             console.error('Error fetching vendor posts:', error);
         } finally {

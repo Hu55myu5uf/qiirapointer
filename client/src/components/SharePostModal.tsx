@@ -34,9 +34,12 @@ interface SharePostModalProps {
         mediaUrl?: string;
         vendorId?: string;
     } | null;
+    /** Quick actions at the top (when given) */
+    onRepost?: () => void;
+    onDownload?: () => void;
 }
 
-export default function SharePostModal({ visible, onClose, post }: SharePostModalProps) {
+export default function SharePostModal({ visible, onClose, post, onRepost, onDownload }: SharePostModalProps) {
     const { colors } = useTheme();
     const styles = getStyles(colors);
     const { user } = useAuthStore();
@@ -168,6 +171,24 @@ export default function SharePostModal({ visible, onClose, post }: SharePostModa
                                 </View>
                             )}
 
+                            {/* Quick actions: repost, save */}
+                            {post && (onRepost || onDownload) ? (
+                                <View style={styles.quickRow}>
+                                    {onRepost ? (
+                                        <TouchableOpacity style={styles.quickBtn} onPress={() => { onClose(); onRepost(); }} accessibilityRole="button">
+                                            <Ionicons name="repeat" size={20} color={colors.textPrimary} />
+                                            <Text style={styles.quickText}>Repost</Text>
+                                        </TouchableOpacity>
+                                    ) : null}
+                                    {onDownload ? (
+                                        <TouchableOpacity style={styles.quickBtn} onPress={() => { onClose(); onDownload(); }} accessibilityRole="button">
+                                            <Ionicons name="download-outline" size={20} color={colors.textPrimary} />
+                                            <Text style={styles.quickText}>Save</Text>
+                                        </TouchableOpacity>
+                                    ) : null}
+                                </View>
+                            ) : null}
+
                             {/* Search Chats */}
                             <View style={styles.searchBar}>
                                 <Ionicons name="search" size={18} color={colors.textTertiary} />
@@ -274,6 +295,9 @@ export default function SharePostModal({ visible, onClose, post }: SharePostModa
 
 const getStyles = (colors: any) =>
     StyleSheet.create({
+    quickRow: { flexDirection: 'row', gap: SPACING.sm, marginBottom: SPACING.md },
+    quickBtn: { flex: 1, flexDirection: 'row', gap: 8, height: 46, borderRadius: BORDER_RADIUS.md, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceLight, borderWidth: 1, borderColor: colors.border },
+    quickText: { fontWeight: '800', color: colors.textPrimary },
         overlay: {
             flex: 1,
             backgroundColor: 'rgba(0, 0, 0, 0.6)',

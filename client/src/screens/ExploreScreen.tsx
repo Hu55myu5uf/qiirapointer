@@ -32,15 +32,20 @@ import { postAPI, moderationAPI } from '../services/api';
 import CommentsSheet from '../components/CommentsSheet';
 import { useUploadStore } from '../store/uploadStore';
 import { useMediaComposer } from '../hooks/useMediaComposer';
+import { useCreativeTools, buildMediaEdits } from '../hooks/useCreativeTools';
+import TextOverlays from '../components/TextOverlays';
+import { PickedMedia } from '../utils/pickMedia';
 import { sharePost, shareVendorProfile } from '../services/shareService';
 import VerificationBadge, { VerificationBadgeInline } from '../components/VerificationBadge';
 import CartButton from '../components/CartButton';
 import BrandHeader, { HeaderIconButton, useCollapsibleHeader } from '../components/BrandHeader';
 import { MentionText, MentionSuggestions } from '../components/Mentions';
 import SharePostModal from '../components/SharePostModal';
+import RepostSheet from '../components/RepostSheet';
+import { downloadPostMedia } from '../utils/downloadMedia';
 import ReportModal from '../components/ReportModal';
 import TabSwipeHandler from '../components/TabSwipeHandler';
-import ShowcaseFeed, { ShowcaseVideo, isVideoUri } from '../components/ShowcaseFeed';
+import ShowcaseFeed, { ShowcaseVideo, PhotoVoice, isVideoUri } from '../components/ShowcaseFeed';
 import { useLivePromotions, mergeSponsored, promoKey, SponsoredRow, PromoTapArea } from '../components/Sponsored';
 import { auth } from '../config/firebase';
 import { useAuthStore } from '../store/authStore';
@@ -66,24 +71,36 @@ function PostMediaCarousel({ item, colors, styles, isActive = false, muted = tru
     const containerWidth = measuredWidth || Math.min(windowWidth, 680);
 
     const isVideoAt = (url: string, idx: number) => isVideoUri(url) || (isReel && idx === 0 && item.mediaType !== 'image');
-    const hasVideo = mediaList.some((u, i) => isVideoAt(u, i));
+    const edits: any[] = Array.isArray(item.mediaEdits) ? item.mediaEdits : [];
+    const hasVideo = mediaList.some((u, i) => isVideoAt(u, i)) || edits.some(e => e?.voice);
     const poster = item.thumbnailUrl && !isVideoUri(item.thumbnailUrl) ? item.thumbnailUrl : undefined;
 
     // Only the video on screen gets a player; the rest show their cover picture
     const renderMedia = (url: string, idx: number) => {
-        if (!isVideoAt(url, idx)) {
-            return <Image source={{ uri: url }} style={styles.postMedia} resizeMode="cover" />;
-        }
+        const edit = edits[idx];
         const playing = isActive && idx === activeIndex;
+        if (!isVideoAt(url, idx)) {
+            const photo = (
+                <View style={styles.postMedia}>
+                    <Image source={{ uri: url }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                    <TextOverlays overlays={edit?.overlays} aspect={edit?.aspect} />
+                    {edit?.voice ? <PhotoVoice voice={edit.voice} playing={playing} muted={muted} /> : null}
+                </View>
+            );
+            return edit?.voice ? (
+                <TouchableWithoutFeedback onPress={onToggleMute} accessibilityLabel="Photo with voice. Tap to turn sound on or off">{photo}</TouchableWithoutFeedback>
+            ) : photo;
+        }
         return (
             <TouchableWithoutFeedback onPress={onToggleMute} accessibilityLabel="Video. Tap to turn sound on or off">
                 <View style={styles.postMedia}>
                     {poster ? <Image source={{ uri: poster }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : null}
                     {playing ? (
-                        <ShowcaseVideo uri={url} shouldPlay isMuted={muted} options={idx === 0 ? item.videoOptions : undefined} />
+                        <ShowcaseVideo uri={url} shouldPlay isMuted={muted} options={idx === 0 ? item.videoOptions : undefined} voice={edit?.voice} />
                     ) : (
                         <View style={styles.playHint}><Ionicons name="play" size={28} color="#fff" /></View>
                     )}
+                    <TextOverlays overlays={edit?.overlays} aspect={edit?.aspect} />
                 </View>
             </TouchableWithoutFeedback>
         );
@@ -235,6 +252,47 @@ export default function ExploreScreen({ navigation, route }: any) {
     const [commentModalVisible, setCommentModalVisible] = useState<boolean>(false);
     const [activePost, setActivePost] = useState<any>(null);
     const [selectedPostToShare, setSelectedPostToShare] = useState<any>(null);
+    const [repostTarget, setRepostTarget] = useState<any>(null);
+
+    // Change a post wherever it appears: on its own, or inside someone's repost
+    const patchPost = useCallback((postId: string, fn: (p: any) => any) => {
+        setPosts(prev => prev.map(p => {
+            if (p.id === postId) return fn(p);
+            if (p.original?.id === postId) return { ...p, original: fn(p.original) };
+            return p;
+        }));
+    }, []);
+
+    const handleRepost = (item: any) => {
+        if (!currentUserId) { Alert.alert('Sign In Required', 'Please sign in to repost.'); return; }
+        if ((item.authorId || item.vendorId) === currentUserId) { Alert.alert('Your post', "You can't repost your own post. Share it instead."); return; }
+        if (item.allowRepost === false && !item.isReposted) { Alert.alert('Reposting is off', 'The owner has turned off reposting for this post.'); return; }
+        setRepostTarget(item);
+    };
+    const onRepostChanged = (postId: string, reposted: boolean, count: number) => {
+        patchPost(postId, p => ({ ...p, isReposted: reposted, repostsCount: count }));
+        // Undo: my repost card disappears from the feed
+        if (!reposted) setPosts(prev => prev.filter(p => !(p.type === 'repost' && p.authorId === currentUserId && p.original?.id === postId)));
+    };
+
+    const handleDownload = (item: any) => {
+        const isOwner = (item.authorId || item.vendorId) === currentUserId;
+        if (item.allowDownload === false && !isOwner) { Alert.alert('Downloads are off', 'The owner has turned off downloads for this post.'); return; }
+        const urls: string[] = (item.mediaUrls && item.mediaUrls.length ? item.mediaUrls : [item.mediaUrl]).filter(Boolean);
+        if (!urls.length) { Alert.alert('Nothing to save', 'This post has no photo or video.'); return; }
+        downloadPostMedia(urls, item.id);
+    };
+
+    const toggleSetting = async (item: any, key: 'allowDownload' | 'allowRepost') => {
+        const next = item[key] === false;
+        patchPost(item.id, p => ({ ...p, [key]: next }));
+        try {
+            await postAPI.updateSettings(item.id, { [key]: next });
+        } catch (e: any) {
+            patchPost(item.id, p => ({ ...p, [key]: !next }));
+            Alert.alert('Error', e?.response?.data?.error || 'Could not save.');
+        }
+    };
     const [reportModalData, setReportModalData] = useState<{
         visible: boolean;
         targetType: 'post' | 'comment' | 'user' | 'vendor';
@@ -320,10 +378,13 @@ export default function ExploreScreen({ navigation, route }: any) {
 
     // Community post photo: same pick → crop flow as everywhere else
     const composer = useMediaComposer();
+    const [clientPostMedia, setClientPostMedia] = useState<PickedMedia | null>(null);
     const pickClientPhoto = async (camera: boolean) => {
         const res = await composer.pick({ kinds: 'images', max: 1, wantDataUri: true, camera, doneLabel: 'Done' });
-        if (res?.[0]) setClientPostImage(res[0].dataUri || res[0].uri);
+        if (res?.[0]) { setClientPostImage(res[0].dataUri || res[0].uri); setClientPostMedia(res[0]); }
     };
+    // "Aa" text and voice-over on the community photo
+    const clientCreative = useCreativeTools(fn => setClientPostMedia(m => (m ? fn([m])[0] : m)));
     const handlePickClientImage = () => {
         Alert.alert(
             'Add Photo to Post',
@@ -364,6 +425,7 @@ export default function ExploreScreen({ navigation, route }: any) {
                 clientPostType: clientPostFlair,
                 taggedVendorName: clientTaggedVendor.trim() || undefined,
                 mediaUrl: clientPostImage || undefined,
+                ...(clientPostImage && clientPostMedia ? { mediaEdits: await buildMediaEdits([clientPostMedia]) } : {}),
             });
 
             if (res.data?.post) {
@@ -371,6 +433,7 @@ export default function ExploreScreen({ navigation, route }: any) {
             }
             setClientPostText('');
             setClientPostImage('');
+            setClientPostMedia(null);
             setClientTaggedVendor('');
             setClientPostFlair('update');
             setClientPostModalVisible(false);
@@ -390,20 +453,15 @@ export default function ExploreScreen({ navigation, route }: any) {
             return;
         }
 
-        // Optimistic UI update
-        setPosts((prevPosts) =>
-            prevPosts.map((post) => {
-                if (post.id === postId) {
-                    const newLiked = !post.isLiked;
-                    return {
-                        ...post,
-                        isLiked: newLiked,
-                        likesCount: newLiked ? post.likesCount + 1 : Math.max(0, post.likesCount - 1),
-                    };
-                }
-                return post;
-            })
-        );
+        // Optimistic UI update (also inside reposts of it)
+        patchPost(postId, (post) => {
+            const newLiked = !post.isLiked;
+            return {
+                ...post,
+                isLiked: newLiked,
+                likesCount: newLiked ? post.likesCount + 1 : Math.max(0, post.likesCount - 1),
+            };
+        });
 
         try {
             await postAPI.likePost(postId, currentUserId);
@@ -479,7 +537,7 @@ export default function ExploreScreen({ navigation, route }: any) {
     const [createMenuVisible, setCreateMenuVisible] = useState(false);
     const createOptions: Array<{ key: string; icon: any; color: string; title: string; hint: string; onPress: () => void }> = [
         ...(userRole === 'vendor' ? [{
-            key: 'product', icon: 'pricetag-outline', color: colors.primary, title: 'Product post or reel',
+            key: 'product', icon: 'pricetag-outline', color: colors.primary, title: 'Product post or Showcase',
             hint: 'Show your products, prices and videos', onPress: () => navigation.navigate('CreatePost'),
         }] : []),
         {
@@ -501,10 +559,24 @@ export default function ExploreScreen({ navigation, route }: any) {
         const targetUserId = item.authorId || item.vendorId;
         const targetName = item.vendorName || 'Creator';
 
+        const target = item.type === 'repost' && item.original ? item.original : item;
+        const ownsTarget = auth.currentUser?.uid === (target.authorId || target.vendorId);
         Alert.alert(
             'Post Options',
             'Safety & community options for this post:',
             [
+                (target.mediaUrl || target.mediaUrls?.length) && (ownsTarget || target.allowDownload !== false) ? {
+                    text: '⬇️ Save to phone',
+                    onPress: () => handleDownload(target),
+                } : null,
+                ownsTarget && target.type !== 'repost' ? {
+                    text: target.allowDownload === false ? '✅ Allow downloads' : '🚫 Turn off downloads',
+                    onPress: () => toggleSetting(target, 'allowDownload'),
+                } : null,
+                ownsTarget && target.type !== 'repost' ? {
+                    text: target.allowRepost === false ? '✅ Allow reposts' : '🚫 Turn off reposts',
+                    onPress: () => toggleSetting(target, 'allowRepost'),
+                } : null,
                 {
                     text: '🛡️ Report Post',
                     onPress: () => {
@@ -549,6 +621,49 @@ export default function ExploreScreen({ navigation, route }: any) {
     };
 
     const renderPostItem = ({ item }: { item: any }) => {
+        if (item.type === 'repost') return renderRepost(item);
+        return renderPostCard(item);
+    };
+
+    // "Ada reposted": who reposted (and their comment) above the original post
+    const renderRepost = (item: any) => {
+        if (!item.original) return null;
+        const mine = item.authorId === currentUserId;
+        const openReposter = () => {
+            if (item.authorType === 'vendor') navigation.navigate('VendorDetails', { vendorId: item.authorId });
+            else navigation.navigate('UserProfileView', { userId: item.authorId, userName: item.vendorName });
+        };
+        return (
+            <View>
+                <View style={styles.repostHeader}>
+                    <Ionicons name="repeat" size={16} color={colors.textSecondary} />
+                    <TouchableOpacity onPress={openReposter} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }} accessibilityRole="button">
+                        <Image source={item.vendorImage ? { uri: item.vendorImage } : PLACEHOLDER_AVATARS.client} style={styles.repostAvatar} />
+                        <Text style={styles.repostText} numberOfLines={1}>
+                            <Text style={{ fontWeight: '800', color: colors.textPrimary }}>{mine ? 'You' : item.vendorName}</Text> reposted
+                        </Text>
+                    </TouchableOpacity>
+                    {mine || userRole === 'admin' ? (
+                        <TouchableOpacity onPress={() => handleDeletePost(item.id)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Remove repost">
+                            <Ionicons name="close" size={18} color={colors.textTertiary} />
+                        </TouchableOpacity>
+                    ) : (
+                        <TouchableOpacity onPress={() => handlePostMoreOptions(item)} hitSlop={8} accessibilityRole="button" accessibilityLabel="More">
+                            <Ionicons name="ellipsis-horizontal" size={16} color={colors.textTertiary} />
+                        </TouchableOpacity>
+                    )}
+                </View>
+                {item.caption ? (
+                    <View style={styles.repostComment}>
+                        <MentionText text={item.caption} mentions={item.mentions} navigation={navigation} style={styles.repostCommentText} />
+                    </View>
+                ) : null}
+                {renderPostCard(item.original, promoKey(item))}
+            </View>
+        );
+    };
+
+    const renderPostCard = (item: any, listKey?: string) => {
         const isReel = item.type === 'reel';
         const isClientPost = item.authorType === 'client';
         const canDelete = auth.currentUser?.uid === (item.authorId || item.vendorId) || userRole === 'admin';
@@ -672,7 +787,7 @@ export default function ExploreScreen({ navigation, route }: any) {
                         item={item}
                         colors={colors}
                         styles={styles}
-                        isActive={promoKey(item) === playingPostId && isScreenFocused && activeTab === 'feed'}
+                        isActive={(listKey || promoKey(item)) === playingPostId && isScreenFocused && activeTab === 'feed'}
                         muted={feedMuted}
                         onToggleMute={() => setFeedMuted(m => !m)}
                     />
@@ -705,6 +820,20 @@ export default function ExploreScreen({ navigation, route }: any) {
                         >
                             <Ionicons name="chatbubble-outline" size={22} color={colors.textPrimary} />
                             <Text style={styles.actionCount}>{item.commentsCount || 0}</Text>
+                        </TouchableOpacity>
+
+                        {/* Repost Button */}
+                        <TouchableOpacity
+                            style={styles.actionIconButton}
+                            onPress={() => handleRepost(item)}
+                            activeOpacity={0.7}
+                            accessibilityRole="button"
+                            accessibilityLabel={item.isReposted ? 'Reposted' : 'Repost'}
+                        >
+                            <Ionicons name="repeat" size={24} color={item.isReposted ? '#10B981' : colors.textPrimary} />
+                            {item.repostsCount ? (
+                                <Text style={[styles.actionCount, item.isReposted && { color: '#10B981' }]}>{item.repostsCount}</Text>
+                            ) : null}
                         </TouchableOpacity>
 
                         {/* Share Button */}
@@ -993,6 +1122,7 @@ export default function ExploreScreen({ navigation, route }: any) {
                     onRefresh={handleRefresh}
                     refreshing={refreshing}
                     topInset={collapsible.overlap}
+                    onRepost={handleRepost}
                     onIndexChange={(index, prev) => collapsible.setHidden(index > 0 && index > prev)}
                 />
             ) : (
@@ -1235,14 +1365,31 @@ export default function ExploreScreen({ navigation, route }: any) {
                             {clientPostImage ? (
                                 <View style={styles.clientImagePreviewContainer}>
                                     <Image source={{ uri: clientPostImage }} style={styles.clientImagePreview} />
+                                    <TextOverlays overlays={clientPostMedia?.creative?.overlays} aspect={clientPostMedia?.width && clientPostMedia?.height ? clientPostMedia.width / clientPostMedia.height : null} />
                                     <TouchableOpacity
                                         style={styles.clientImageRemoveBtn}
-                                        onPress={() => setClientPostImage('')}
+                                        onPress={() => { setClientPostImage(''); setClientPostMedia(null); }}
                                     >
                                         <Ionicons name="close" size={16} color="#fff" />
                                     </TouchableOpacity>
+                                    {clientPostMedia ? (
+                                        <View style={{ position: 'absolute', right: 8, bottom: 8, flexDirection: 'row', gap: 6 }}>
+                                            <TouchableOpacity onPress={() => clientCreative.openText(clientPostMedia)} accessibilityRole="button" accessibilityLabel="Add text"
+                                                style={{ height: 32, paddingHorizontal: 12, borderRadius: 16, backgroundColor: clientPostMedia.creative?.overlays?.length ? '#fff' : 'rgba(0,0,0,0.7)', alignItems: 'center', justifyContent: 'center' }}>
+                                                <Text style={{ color: clientPostMedia.creative?.overlays?.length ? '#000' : '#fff', fontWeight: '900' }}>Aa</Text>
+                                            </TouchableOpacity>
+                                            {Platform.OS !== 'web' ? (
+                                                <TouchableOpacity onPress={() => clientCreative.openVoice(clientPostMedia)} accessibilityRole="button" accessibilityLabel="Voice-over"
+                                                    style={{ height: 32, width: 32, borderRadius: 16, backgroundColor: clientPostMedia.creative?.voice ? '#fff' : 'rgba(0,0,0,0.7)', alignItems: 'center', justifyContent: 'center' }}>
+                                                    <Ionicons name="mic" size={16} color={clientPostMedia.creative?.voice ? '#000' : '#fff'} />
+                                                </TouchableOpacity>
+                                            ) : null}
+                                        </View>
+                                    ) : null}
                                 </View>
                             ) : null}
+
+                            {clientCreative.modals}
 
                             {/* Photo Picker Button */}
                             <TouchableOpacity
@@ -1283,7 +1430,10 @@ export default function ExploreScreen({ navigation, route }: any) {
                 visible={!!selectedPostToShare}
                 onClose={() => setSelectedPostToShare(null)}
                 post={selectedPostToShare}
+                onRepost={selectedPostToShare ? () => handleRepost(selectedPostToShare) : undefined}
+                onDownload={selectedPostToShare ? () => handleDownload(selectedPostToShare) : undefined}
             />
+            <RepostSheet post={repostTarget} onClose={() => setRepostTarget(null)} onChanged={onRepostChanged} />
 
             {reportModalData && (
                 <ReportModal
@@ -1485,6 +1635,11 @@ const getStyles = (colors: any, topInset: number = 0) => {
             fontWeight: '600',
             color: colors.primary,
         },
+        repostHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: SPACING.md, paddingTop: SPACING.sm, paddingBottom: 4 },
+        repostAvatar: { width: 20, height: 20, borderRadius: 10, backgroundColor: colors.border },
+        repostText: { color: colors.textSecondary, fontSize: FONT_SIZES.sm, flexShrink: 1 },
+        repostComment: { paddingHorizontal: SPACING.md, paddingBottom: SPACING.xs },
+        repostCommentText: { color: colors.textPrimary, fontSize: FONT_SIZES.md, lineHeight: 21 },
         mediaContainer: {
             width: '100%',
             height: 360,
