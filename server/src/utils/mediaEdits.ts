@@ -3,7 +3,7 @@
  * (like the video trim): the uploaded files themselves are not changed.
  *
  * mediaEdits[i] belongs to mediaUrls[i]:
- *   { overlays: [{ text, x, y, size, color, font, bg }], voice: { url, volume, originalVolume, duration } }
+ *   { overlays: [{ text, x, y, size, color, font, bg }], voice: { url, volume, originalVolume, duration }, filter? }
  * x / y are the centre of the text as a fraction (0–1) of the picture; size is the font size
  * as a fraction of the picture's width.
  */
@@ -11,6 +11,8 @@ import { decodeVoice, saveUpload, storagePathOf, UploadError } from './fileStora
 
 export const OVERLAY_FONTS = ['classic', 'bold', 'serif', 'mono'] as const;
 export const MAX_OVERLAYS = 8;
+/** Video filters, applied while playing (photos have theirs baked in before upload) */
+export const FILTERS = ['bright', 'warm', 'cool', 'vivid', 'mono', 'vintage', 'fade', 'dramatic'] as const;
 export const MAX_OVERLAY_TEXT = 120;
 const COLOR = /^#[0-9a-fA-F]{6}$/;
 
@@ -21,7 +23,7 @@ const clamp = (v: unknown, lo: number, hi: number, dflt: number) => {
 
 export interface TextOverlay { text: string; x: number; y: number; size: number; color: string; font: string; bg: boolean }
 export interface VoiceOver { url: string; volume: number; originalVolume: number; duration: number }
-export interface MediaEdit { overlays: TextOverlay[]; voice: VoiceOver | null; aspect: number | null }
+export interface MediaEdit { overlays: TextOverlay[]; voice: VoiceOver | null; aspect: number | null; filter?: string }
 
 export function cleanOverlays(raw: unknown): TextOverlay[] {
     if (!Array.isArray(raw)) return [];
@@ -72,7 +74,11 @@ export async function resolveMediaEdits(raw: unknown, count: number, creatorId: 
         }
         // width / height of the picture the text was placed on (to line it up when cropped)
         const aspect = e.aspect === undefined || e.aspect === null ? null : clamp(e.aspect, 0.2, 5, 1);
-        if (overlays.length || voice) { any = true; out.push({ overlays, voice, aspect }); } else out.push(null);
+        const filter = (FILTERS as readonly string[]).includes(e.filter) ? e.filter as string : null;
+        if (overlays.length || voice || filter) {
+            any = true;
+            out.push({ overlays, voice, aspect, ...(filter ? { filter } : {}) });
+        } else out.push(null);
     }
     return any ? out : null;
 }

@@ -40,6 +40,15 @@ describe('text and voice-overs on posts', () => {
         expect(res.body.post.allowDownload).toBe(true);
     });
 
+    it('keeps a known video filter on its own and drops unknown ones', async () => {
+        const ok = await publish('shop', { mediaEdits: [{ filter: 'vintage' }] });
+        expect(ok.status).toBe(201);
+        expect(ok.body.post.mediaEdits[0]).toMatchObject({ filter: 'vintage', overlays: [], voice: null });
+        const junk = await publish('shop', { mediaEdits: [{ filter: 'url(javascript:alert(1))' }] });
+        expect(junk.status).toBe(201);
+        expect(junk.body.post.mediaEdits ?? null).toBeNull();
+    });
+
     it('refuses a voice-over that is not a recording, or a link to someone else\'s file', async () => {
         expect((await publish('shop', { mediaEdits: [{ voice: { data: JPEG } }] })).status).toBe(415);
         expect((await publish('shop', { mediaEdits: [{ voice: { url: 'https://evil.example/a.m4a' } }] })).status).toBe(400);
