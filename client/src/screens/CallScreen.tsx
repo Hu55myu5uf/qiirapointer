@@ -288,7 +288,7 @@ export default function CallScreen({ route, navigation }: any) {
     }, [callId]);
 
     const sendLayout = () => {
-        webViewRef.current?.postMessage(JSON.stringify({ action: 'LAYOUT', bottom: Math.round(dockHeight + insets.bottom + 12) }));
+        webViewRef.current?.postMessage(JSON.stringify({ action: 'LAYOUT', bottom: Math.round(dockHeight + insets.bottom + 12), top: Math.round(insets.top + 130) }));
     };
     useEffect(() => { sendLayout(); }, [dockHeight, insets.bottom]);
 

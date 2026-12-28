@@ -616,32 +616,26 @@ router.get('/room/:callId', async (req: Request, res: Response): Promise<any> =>
             justify-content: center;
             position: relative;
         }
-        #remoteVideo {
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-            position: fixed;
-            top: 0;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            background: #13141B;
-            display: ${isVideo ? 'block' : 'none'};
+        /* Video sizes are set by script (placeVideos): Android's WebView ignores object-fit
+           for live video on many phones, which left the picture as a strip mid-screen. */
+        video { position: fixed; object-fit: fill; background: transparent; }
+        #remoteVideo, #localVideo { display: ${isVideo ? 'block' : 'none'}; }
+        #bgVideo {
+            display: none; z-index: 0; top: 0; left: 0;
+            filter: blur(28px) brightness(0.45); transform: scale(1.15);
         }
-        #localVideo {
-            position: absolute;
-            bottom: 140px;
-            right: 16px;
-            width: 100px;
-            height: 140px;
-            border-radius: 12px;
-            border: 2px solid #B28A45;
-            object-fit: cover;
-            z-index: 10;
-            background: #20222B;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.5);
-            display: ${isVideo ? 'block' : 'none'};
-            transform: scaleX(-1);
+        .big { z-index: 1; border: 0; border-radius: 0; box-shadow: none; }
+        .small {
+            z-index: 10; border-radius: 12px; border: 2px solid #B28A45;
+            background: #20222B; box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+            transition: left 0.18s ease, top 0.18s ease;
+        }
+        #smallTouch { position: fixed; z-index: 11; display: ${isVideo ? 'block' : 'none'}; touch-action: none; }
+        #bigTouch { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 2; display: ${isVideo ? 'block' : 'none'}; }
+        #fitHint {
+            position: fixed; left: 50%; top: 45%; transform: translate(-50%, -50%); z-index: 12;
+            background: rgba(0,0,0,0.6); color: #fff; font-size: 13px; font-weight: 600;
+            padding: 8px 14px; border-radius: 16px; opacity: 0; transition: opacity 0.2s; pointer-events: none;
         }
         .voice-container {
             display: ${isVideo ? 'none' : 'flex'};
@@ -681,8 +675,12 @@ router.get('/room/:callId', async (req: Request, res: Response): Promise<any> =>
 </head>
 <body>
     <audio id="audioElement" autoplay playsinline></audio>
-    <video id="remoteVideo" autoplay playsinline></video>
-    <video id="localVideo" autoplay playsinline muted></video>
+    <video id="bgVideo" autoplay playsinline muted></video>
+    <video id="remoteVideo" class="big" autoplay playsinline></video>
+    <video id="localVideo" class="small" autoplay playsinline muted></video>
+    <div id="bigTouch"></div>
+    <div id="smallTouch"></div>
+    <div id="fitHint"></div>
 
     <div class="voice-container" id="voiceUi">
         <div class="sound-wave">
@@ -708,6 +706,10 @@ router.get('/room/:callId', async (req: Request, res: Response): Promise<any> =>
 
         const remoteVideo = document.getElementById('remoteVideo');
         const localVideo = document.getElementById('localVideo');
+        const bgVideo = document.getElementById('bgVideo');
+        const bigTouch = document.getElementById('bigTouch');
+        const smallTouch = document.getElementById('smallTouch');
+        const fitHint = document.getElementById('fitHint');
         const audioElement = document.getElementById('audioElement');
         const statusPill = document.getElementById('statusPill');
 
@@ -720,6 +722,145 @@ router.get('/room/:callId', async (req: Request, res: Response): Promise<any> =>
         let isMuted = false;
         let isVideoOff = !IS_VIDEO;
         let facingMode = 'user';
+        let remoteStream = null;
+        let swapped = false;      // true: my own camera is the big picture
+        let fitMode = 'auto';     // auto | fill | whole (double-tap switches)
+        let smallCorner = 'br';   // corner of the small picture
+        let insetTop = 150, insetBottom = 140;
+        const SMALL_W = 104, SMALL_H = 148, EDGE = 14;
+
+        // Ask for the camera's normal picture (no cropping to a fixed size): phones turn it to
+        // match how they are held. Asking for 720x1280 made many phones send a wide, zoomed crop.
+        function cameraConstraints() {
+            return { facingMode: facingMode, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 24, max: 30 }, resizeMode: 'none' };
+        }
+
+        function sizeOf(v) { return { w: v.videoWidth || 0, h: v.videoHeight || 0 }; }
+
+        // Cover (fill the box, crop edges) or contain (whole picture) done by hand
+        function fitInto(v, box, cover) {
+            const s = sizeOf(v);
+            if (!s.w || !s.h) { Object.assign(v.style, { left: box.x + 'px', top: box.y + 'px', width: box.w + 'px', height: box.h + 'px' }); return; }
+            const k = cover ? Math.max(box.w / s.w, box.h / s.h) : Math.min(box.w / s.w, box.h / s.h);
+            const w = s.w * k, h = s.h * k;
+            Object.assign(v.style, { left: (box.x + (box.w - w) / 2) + 'px', top: (box.y + (box.h - h) / 2) + 'px', width: w + 'px', height: h + 'px' });
+        }
+
+        function smallBox() {
+            const W = window.innerWidth, H = window.innerHeight;
+            const x = smallCorner[1] === 'l' ? EDGE : W - SMALL_W - EDGE;
+            const y = smallCorner[0] === 't' ? insetTop : H - SMALL_H - insetBottom;
+            return { x: x, y: Math.max(EDGE, y), w: SMALL_W, h: SMALL_H };
+        }
+
+        function placeVideos() {
+            if (!IS_VIDEO) return;
+            const W = window.innerWidth, H = window.innerHeight;
+            const big = swapped ? localVideo : remoteVideo;
+            const small = swapped ? remoteVideo : localVideo;
+            big.className = 'big'; small.className = 'small';
+            const s = sizeOf(big);
+            const screenTall = H >= W;
+            const picTall = s.h >= s.w;
+            // Auto: fill when the picture is held the same way as this phone; otherwise show it
+            // whole over a blurred copy, so nobody's head is cut off.
+            const whole = fitMode === 'whole' || (fitMode === 'auto' && s.w > 0 && screenTall !== picTall);
+            fitInto(big, { x: 0, y: 0, w: W, h: H }, !whole);
+            if (whole && big.srcObject) {
+                if (bgVideo.srcObject !== big.srcObject) { bgVideo.srcObject = big.srcObject; bgVideo.play().catch(() => {}); }
+                bgVideo.style.display = 'block';
+                fitInto(bgVideo, { x: 0, y: 0, w: W, h: H }, true);
+            } else {
+                bgVideo.style.display = 'none';
+            }
+            const box = smallBox();
+            fitInto(small, box, true);
+            // keep the small one exactly in its rounded box
+            Object.assign(small.style, { left: box.x + 'px', top: box.y + 'px', width: box.w + 'px', height: box.h + 'px', objectFit: 'cover' });
+            big.style.objectFit = 'fill';
+            Object.assign(smallTouch.style, { left: box.x + 'px', top: box.y + 'px', width: box.w + 'px', height: box.h + 'px' });
+            // A mirror image only for my own front camera
+            const mirror = facingMode === 'user' ? 'scaleX(-1)' : 'none';
+            localVideo.style.transform = mirror;
+            remoteVideo.style.transform = 'none';
+            bgVideo.style.transform = (swapped && facingMode === 'user' ? 'scaleX(-1) ' : '') + 'scale(1.15)';
+        }
+        window.addEventListener('resize', placeVideos);
+
+        function showHint(text) {
+            fitHint.textContent = text;
+            fitHint.style.opacity = '1';
+            clearTimeout(showHint.t);
+            showHint.t = setTimeout(() => { fitHint.style.opacity = '0'; }, 1200);
+        }
+
+        // Double-tap the big picture: switch between filling the screen and showing it whole
+        let lastTap = 0;
+        bigTouch.addEventListener('touchend', (e) => {
+            const now = Date.now();
+            if (now - lastTap < 320) {
+                const s = sizeOf(swapped ? localVideo : remoteVideo);
+                const autoWhole = s.w > 0 && (window.innerHeight >= window.innerWidth) !== (s.h >= s.w);
+                const nowWhole = fitMode === 'whole' || (fitMode === 'auto' && autoWhole);
+                fitMode = nowWhole ? 'fill' : 'whole';
+                showHint(nowWhole ? 'Fill screen' : 'Whole picture');
+                placeVideos();
+                lastTap = 0;
+            } else lastTap = now;
+        });
+
+        // Small picture: drag to any corner; tap to swap the big and small pictures
+        let drag = null;
+        smallTouch.addEventListener('touchstart', (e) => {
+            const t = e.touches[0];
+            const box = smallBox();
+            drag = { sx: t.clientX, sy: t.clientY, bx: box.x, by: box.y, moved: false };
+            e.preventDefault();
+        }, { passive: false });
+        smallTouch.addEventListener('touchmove', (e) => {
+            if (!drag) return;
+            const t = e.touches[0];
+            const dx = t.clientX - drag.sx, dy = t.clientY - drag.sy;
+            if (Math.abs(dx) + Math.abs(dy) > 8) drag.moved = true;
+            if (!drag.moved) return;
+            const small = swapped ? remoteVideo : localVideo;
+            small.style.transition = 'none';
+            const x = drag.bx + dx, y = drag.by + dy;
+            small.style.left = x + 'px'; small.style.top = y + 'px';
+            smallTouch.style.left = x + 'px'; smallTouch.style.top = y + 'px';
+            e.preventDefault();
+        }, { passive: false });
+        smallTouch.addEventListener('touchend', (e) => {
+            if (!drag) return;
+            const small = swapped ? remoteVideo : localVideo;
+            small.style.transition = '';
+            if (drag.moved) {
+                const t = e.changedTouches[0];
+                const cx = drag.bx + (t.clientX - drag.sx) + SMALL_W / 2;
+                const cy = drag.by + (t.clientY - drag.sy) + SMALL_H / 2;
+                smallCorner = (cy < window.innerHeight / 2 ? 't' : 'b') + (cx < window.innerWidth / 2 ? 'l' : 'r');
+            } else {
+                swapped = !swapped;
+                fitMode = 'auto';
+            }
+            drag = null;
+            placeVideos();
+        });
+
+        // Let the picture get sharper on good networks
+        function raiseVideoQuality() {
+            if (!peerConnection || !IS_VIDEO) return;
+            peerConnection.getSenders().forEach(sender => {
+                if (!sender.track || sender.track.kind !== 'video' || !sender.getParameters) return;
+                try {
+                    const p = sender.getParameters();
+                    if (!p.encodings || !p.encodings.length) p.encodings = [{}];
+                    p.encodings[0].maxBitrate = 1500000;
+                    p.degradationPreference = 'balanced';
+                    sender.setParameters(p).catch(() => {});
+                } catch (_) {}
+            });
+        }
         let recoveryTimer = null;
         let recoveryAttempts = 0;
 
@@ -736,7 +877,7 @@ router.get('/room/:callId', async (req: Request, res: Response): Promise<any> =>
                 // Request user media
                 const constraints = {
                     audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-                    video: IS_VIDEO ? { facingMode: facingMode, width: { ideal: 720 }, height: { ideal: 1280 } } : false
+                    video: IS_VIDEO ? cameraConstraints() : false
                 };
 
                 try {
@@ -749,6 +890,14 @@ router.get('/room/:callId', async (req: Request, res: Response): Promise<any> =>
                 }
                 if (IS_VIDEO && localVideo) {
                     localVideo.srcObject = localStream;
+                    localVideo.onresize = placeVideos;
+                    localVideo.onloadedmetadata = placeVideos;
+                    placeVideos();
+                    const vt = localStream.getVideoTracks()[0];
+                    if (vt && vt.getSettings) {
+                        const st = vt.getSettings();
+                        postToNative('CAMERA_SIZE', { width: st.width, height: st.height });
+                    }
                 }
 
                 setupAudioVisualizer(localStream);
@@ -793,11 +942,13 @@ router.get('/room/:callId', async (req: Request, res: Response): Promise<any> =>
                     audioElement.play().catch(() => {});
                 }
                 if (IS_VIDEO && remoteVideo) {
+                    remoteStream = stream;
                     remoteVideo.muted = true;
                     remoteVideo.srcObject = stream;
                     remoteVideo.play().catch(() => {});
-                    remoteVideo.onresize = fitRemoteVideo;
-                    remoteVideo.onloadedmetadata = fitRemoteVideo;
+                    remoteVideo.onresize = placeVideos;
+                    remoteVideo.onloadedmetadata = placeVideos;
+                    placeVideos();
                 }
                 statusPill.textContent = 'Connected • Clear Audio';
                 postToNative('REMOTE_CONNECTED');
@@ -818,6 +969,7 @@ router.get('/room/:callId', async (req: Request, res: Response): Promise<any> =>
                     statusPill.textContent = 'Connected • HD Audio';
                     recoveryAttempts = 0;
                     if (recoveryTimer) { clearTimeout(recoveryTimer); recoveryTimer = null; }
+                    raiseVideoQuality();
                     postToNative('PEER_CONNECTED');
                 } else if (state === 'disconnected' || state === 'failed') {
                     statusPill.textContent = 'Reconnecting...';
@@ -856,15 +1008,6 @@ router.get('/room/:callId', async (req: Request, res: Response): Promise<any> =>
             }
         }
 
-        // The other person's video always fills the whole screen, cropped at the edges like
-        // WhatsApp. (Showing a sideways picture whole left large dark bands above and below it.)
-        function fitRemoteVideo() {
-            if (!remoteVideo) return;
-            remoteVideo.style.objectFit = 'cover';
-            remoteVideo.style.width = window.innerWidth + 'px';
-            remoteVideo.style.height = window.innerHeight + 'px';
-        }
-        window.addEventListener('resize', fitRemoteVideo);
 
         // Start over with a brand-new connection (the other side's page was reloaded)
         function resetPeerConnection() {
@@ -1003,9 +1146,10 @@ router.get('/room/:callId', async (req: Request, res: Response): Promise<any> =>
             if (!data || !data.action) return;
 
             if (data.action === 'LAYOUT') {
-                // Keep the self-view clear of the app's top bar and control bar
-                if (localVideo && typeof data.bottom === 'number') localVideo.style.bottom = Math.max(0, Math.min(600, data.bottom)) + 'px';
-                if (localVideo && typeof data.top === 'number') localVideo.style.top = 'auto';
+                // Keep the small picture clear of the app's top bar and control bar
+                if (typeof data.bottom === 'number') insetBottom = Math.max(0, Math.min(600, data.bottom));
+                if (typeof data.top === 'number') insetTop = Math.max(0, Math.min(400, data.top));
+                placeVideos();
                 return;
             }
             if (data.action === 'TOGGLE_MUTE') {
@@ -1024,13 +1168,13 @@ router.get('/room/:callId', async (req: Request, res: Response): Promise<any> =>
                 if (localStream && IS_VIDEO) {
                     localStream.getVideoTracks().forEach(t => t.stop());
                     navigator.mediaDevices.getUserMedia({
-                        video: { facingMode: facingMode, width: { ideal: 720 }, height: { ideal: 1280 } }
+                        video: cameraConstraints()
                     }).then(newStream => {
                         const newTrack = newStream.getVideoTracks()[0];
                         if (localVideo) {
                             localVideo.srcObject = newStream;
-                            // A mirror image only makes sense for the front camera
-                            localVideo.style.transform = facingMode === 'user' ? 'scaleX(-1)' : 'none';
+                            if (swapped && bgVideo.style.display === 'block') bgVideo.srcObject = newStream;
+                            placeVideos();
                         }
                         // keep the new camera's track in localStream so mute/video toggles reach it
                         if (localStream) {
@@ -1039,7 +1183,7 @@ router.get('/room/:callId', async (req: Request, res: Response): Promise<any> =>
                         }
                         if (peerConnection) {
                             const sender = peerConnection.getSenders().find(s => s.track && s.track.kind === 'video');
-                            if (sender) sender.replaceTrack(newTrack);
+                            if (sender) sender.replaceTrack(newTrack).then(raiseVideoQuality).catch(() => {});
                         }
                     }).catch(() => {});
                 }
