@@ -16,7 +16,7 @@ import { vendorAPI, clientAPI, postAPI, moderationAPI } from '../services/api';
 import { listingAPI } from '../services/api';
 import CommentsSheet from '../components/CommentsSheet';
 import ReviewReply from '../components/ReviewReply';
-import { AboutCard, InfoTiles } from '../components/ProfileKit';
+import { InfoTiles, ProfileBio } from '../components/ProfileKit';
 import { verifiedTile, locationTile, hoursTile, categoryTile, sinceTile } from '../utils/profileTiles';
 import { LISTING_CATEGORIES } from '../constants/listings';
 import { mainCategoryOf } from '../constants/categories';
@@ -443,6 +443,8 @@ export default function VendorDetailsScreen({ route, navigation }: any) {
                             />
                         </View>
                         <CategoryLabel category={vendor.category} />
+                        <InfoTiles inline tiles={profileTiles} />
+                        <ProfileBio text={aboutText} />
 
 
                         {/* Stats Row */}
@@ -509,9 +511,6 @@ export default function VendorDetailsScreen({ route, navigation }: any) {
                         </View>
                     </View>
 
-                    <AboutCard title="About" text={aboutText} emptyText="This business hasn't written about itself yet." style={{ marginHorizontal: 0, marginTop: 0, marginBottom: SPACING.md }}>
-                        <InfoTiles embedded tiles={profileTiles} />
-                    </AboutCard>
 
                     {/* Tabs */}
                     <ProfileTabs

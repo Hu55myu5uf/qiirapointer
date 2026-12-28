@@ -95,7 +95,54 @@ export function AboutCard({ title = 'About', text, emptyText, onEdit, children, 
     );
 }
 
-export function InfoTiles({ tiles, embedded = false }: { tiles: Array<InfoTile | null | false | undefined>; embedded?: boolean }) {
+/**
+ * Short bio under the name and category (no box): up to 3 lines with "more", and a small pencil
+ * on your own profile.
+ */
+export function ProfileBio({ text, emptyText, onEdit }: { text?: string | null; emptyText?: string; onEdit?: () => void }) {
+    const { colors } = useTheme();
+    const styles = getStyles(colors);
+    const [expanded, setExpanded] = useState(false);
+    const [long, setLong] = useState(false);
+    const body = (text || '').trim();
+    if (!body && !emptyText) return null;
+    return (
+        <View style={styles.bioRow}>
+            <View style={{ flex: 1 }}>
+                {body ? (
+                    <>
+                        <Text
+                            style={styles.bioText}
+                            numberOfLines={expanded ? undefined : 3}
+                            onTextLayout={e => { if (!long && e.nativeEvent.lines.length > 3) setLong(true); }}
+                        >
+                            {body}
+                        </Text>
+                        {long ? (
+                            <Text style={styles.bioMore} onPress={() => setExpanded(x => !x)} accessibilityRole="button">
+                                {expanded ? 'less' : 'more'}
+                            </Text>
+                        ) : null}
+                    </>
+                ) : (
+                    <Text style={styles.bioEmpty} onPress={onEdit}>{emptyText}</Text>
+                )}
+            </View>
+            {onEdit ? (
+                <TouchableOpacity onPress={onEdit} accessibilityRole="button" accessibilityLabel="Edit description" hitSlop={10} style={styles.bioEdit}>
+                    <Ionicons name="create-outline" size={15} color={colors.textTertiary} />
+                </TouchableOpacity>
+            ) : null}
+        </View>
+    );
+}
+
+export function InfoTiles({ tiles, embedded = false, inline = false }: {
+    tiles: Array<InfoTile | null | false | undefined>;
+    embedded?: boolean;
+    /** Under the name/category in a padded header: scrolls edge to edge, no extra margins */
+    inline?: boolean;
+}) {
     const { colors } = useTheme();
     const insets = useSafeAreaInsets();
     const styles = getStyles(colors);
@@ -107,9 +154,9 @@ export function InfoTiles({ tiles, embedded = false }: { tiles: Array<InfoTile |
     if (!shown.length) return null;
 
     return (
-        <View style={embedded ? styles.tilesEmbedded : styles.tilesWrap}>
+        <View style={inline ? styles.tilesInline : embedded ? styles.tilesEmbedded : styles.tilesWrap}>
             {/* Small rounded pills in two rows; swipe sideways for more */}
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.pillGrid, embedded && { paddingHorizontal: SPACING.md }]}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.pillGrid, (embedded || inline) && { paddingHorizontal: SPACING.md }]}>
                 {[shown.slice(0, Math.ceil(shown.length / 2)), shown.slice(Math.ceil(shown.length / 2))].map((row, r) => (row.length ? (
                     <View key={r} style={styles.pillRow}>
                         {row.map(t => {
@@ -206,6 +253,12 @@ const getStyles = (colors: any) => StyleSheet.create({
     tilesWrap: { marginHorizontal: SPACING.md, marginTop: SPACING.sm },
     // Pills scroll edge to edge inside the About card
     tilesEmbedded: { marginTop: SPACING.sm, marginHorizontal: -SPACING.md },
+    tilesInline: { marginTop: 8, marginHorizontal: -SPACING.md },
+    bioRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginTop: 8 },
+    bioText: { fontSize: 14, lineHeight: 20, color: colors.textPrimary },
+    bioMore: { fontSize: 13, fontWeight: '700', color: colors.textSecondary, marginTop: 1 },
+    bioEmpty: { fontSize: 13, lineHeight: 18, color: colors.textTertiary },
+    bioEdit: { paddingTop: 2 },
     pillGrid: { flexDirection: 'column', gap: 5, paddingRight: 4 },
     pillRow: { flexDirection: 'row', gap: 5 },
     pill: {

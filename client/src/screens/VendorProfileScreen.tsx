@@ -46,7 +46,7 @@ import TabSwipeHandler from '../components/TabSwipeHandler';
 import BrandHeader, { HeaderIconButton } from '../components/BrandHeader';
 import UsernameEditor from '../components/UsernameEditor';
 import { LISTING_CATEGORIES } from '../constants/listings';
-import { AboutCard, InfoTiles, InfoTile } from '../components/ProfileKit';
+import { InfoTiles, InfoTile, ProfileBio } from '../components/ProfileKit';
 import CommentsSheet from '../components/CommentsSheet';
 import { useUploadStore } from '../store/uploadStore';
 import { verifiedTile, hoursTile, categoryTile, areaOf } from '../utils/profileTiles';
@@ -840,17 +840,14 @@ export default function VendorProfileScreen({ navigation }: any) {
                             </View>
                             {username ? <Text style={{ color: colors.textSecondary, fontSize: 13, fontWeight: '600', marginTop: 1 }}>@{username}</Text> : null}
                             <CategoryLabel category={category} emptyText="Add a business category (tap Edit) so customers can find you on Discover" />
-
+                            {/* Details (badge, location, hours…) and the short description, right under the category */}
+                            <InfoTiles inline tiles={ownTiles} />
+                            <ProfileBio
+                                text={description}
+                                emptyText="Add a short description of what you do. Tap the pencil."
+                                onEdit={() => setIsEditing(true)}
+                            />
                         </View>
-
-                        <AboutCard
-                            title="About"
-                            text={description}
-                            emptyText="Tell customers what you do, what makes you different and where you work. Tap the pencil to write it."
-                            onEdit={() => setIsEditing(true)}
-                        >
-                            <InfoTiles embedded tiles={ownTiles} />
-                        </AboutCard>
 
                         {/* Tabs */}
                         <ProfileTabs
