@@ -57,3 +57,6 @@ backups/
 # Firebase service-account keys (never commit)
 qiirapointer-firebase.json
 *-firebase-adminsdk-*.json
+
+# Admin website build output
+client/dist-admin/

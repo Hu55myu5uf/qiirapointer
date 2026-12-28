@@ -6,8 +6,7 @@
     "start": "expo start",
     "android": "expo run:android",
     "ios": "expo run:ios",
-    "web": "expo start --web",
-    "build:admin": "EXPO_PUBLIC_ADMIN_SITE=yes expo export --platform web --output-dir dist-admin"
+    "web": "expo start --web"
   },
   "dependencies": {
     "@expo-google-fonts/montserrat": "^0.4.2",
