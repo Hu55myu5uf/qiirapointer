@@ -130,7 +130,7 @@ export function ProfileBio({ text, emptyText, onEdit }: { text?: string | null; 
             </View>
             {onEdit ? (
                 <TouchableOpacity onPress={onEdit} accessibilityRole="button" accessibilityLabel="Edit description" hitSlop={10} style={styles.bioEdit}>
-                    <Ionicons name="create-outline" size={15} color={colors.textTertiary} />
+                    <Ionicons name="create-outline" size={17} color={colors.textTertiary} />
                 </TouchableOpacity>
             ) : null}
         </View>
@@ -168,11 +168,11 @@ export function InfoTiles({ tiles, embedded = false, inline = false }: {
                                     style={[styles.pill, alert ? { borderColor: c } : null]}
                                     onPress={() => (t.onPress ? t.onPress() : t.sheet ? setOpenKey(t.key) : undefined)}
                                     activeOpacity={0.75}
-                                    hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
+                                    hitSlop={{ top: 3, bottom: 3, left: 2, right: 2 }}
                                     accessibilityRole="button"
                                     accessibilityLabel={`${t.label}: ${t.value}`}
                                 >
-                                    <Ionicons name={t.icon as any} size={11} color={c} />
+                                    <Ionicons name={t.icon as any} size={14} color={c} />
                                     <Text style={styles.pillLabel} numberOfLines={1}>{t.label}</Text>
                                     <Text style={[styles.pillValue, t.tone && t.tone !== 'neutral' ? { color: c } : null]} numberOfLines={1}>{t.value}</Text>
                                     {alert ? <View style={[styles.dot, { backgroundColor: c }]} /> : null}
@@ -255,21 +255,21 @@ const getStyles = (colors: any) => StyleSheet.create({
     tilesEmbedded: { marginTop: SPACING.sm, marginHorizontal: -SPACING.md },
     tilesInline: { marginTop: 8, marginHorizontal: -SPACING.md },
     bioRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginTop: 8 },
-    bioText: { fontSize: 14, lineHeight: 20, color: colors.textPrimary },
-    bioMore: { fontSize: 13, fontWeight: '700', color: colors.textSecondary, marginTop: 1 },
-    bioEmpty: { fontSize: 13, lineHeight: 18, color: colors.textTertiary },
+    bioText: { fontSize: 15, lineHeight: 22, color: colors.textPrimary },
+    bioMore: { fontSize: 14, fontWeight: '700', color: colors.textSecondary, marginTop: 1 },
+    bioEmpty: { fontSize: 14, lineHeight: 20, color: colors.textTertiary },
     bioEdit: { paddingTop: 2 },
-    pillGrid: { flexDirection: 'column', gap: 5, paddingRight: 4 },
-    pillRow: { flexDirection: 'row', gap: 5 },
+    pillGrid: { flexDirection: 'column', gap: 6, paddingRight: 4 },
+    pillRow: { flexDirection: 'row', gap: 6 },
     pill: {
-        flexDirection: 'row', alignItems: 'center', gap: 4,
-        height: 20, paddingHorizontal: 8, borderRadius: 10,
+        flexDirection: 'row', alignItems: 'center', gap: 5,
+        height: 26, paddingHorizontal: 10, borderRadius: 13,
         backgroundColor: colors.surfaceLight || colors.background, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border,
-        maxWidth: 180,
+        maxWidth: 220,
     },
-    pillLabel: { fontSize: 10, fontWeight: '600', color: colors.textSecondary },
-    pillValue: { fontSize: 10, fontWeight: '800', color: colors.textPrimary, flexShrink: 1 },
-    dot: { width: 5, height: 5, borderRadius: 3 },
+    pillLabel: { fontSize: 12, fontWeight: '600', color: colors.textSecondary },
+    pillValue: { fontSize: 12, fontWeight: '800', color: colors.textPrimary, flexShrink: 1 },
+    dot: { width: 6, height: 6, borderRadius: 3 },
 
     backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.45)' },
     sheet: {
