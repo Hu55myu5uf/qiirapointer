@@ -25,7 +25,9 @@ export interface TileAction {
 export interface InfoTile {
     key: string;
     icon: string;
+    /** What it is (read out by screen readers; the pill itself shows only the value) */
     label: string;
+    /** The one phrase shown on the pill, so it must make sense on its own */
     value: string;
     tone?: Tone;
     /** Go straight somewhere instead of opening a sheet */
@@ -173,7 +175,6 @@ export function InfoTiles({ tiles, embedded = false, inline = false }: {
                                     accessibilityLabel={`${t.label}: ${t.value}`}
                                 >
                                     <Ionicons name={t.icon as any} size={14} color={c} />
-                                    <Text style={styles.pillLabel} numberOfLines={1}>{t.label}</Text>
                                     <Text style={[styles.pillValue, t.tone && t.tone !== 'neutral' ? { color: c } : null]} numberOfLines={1}>{t.value}</Text>
                                     {alert ? <View style={[styles.dot, { backgroundColor: c }]} /> : null}
                                 </TouchableOpacity>
@@ -267,8 +268,7 @@ const getStyles = (colors: any) => StyleSheet.create({
         backgroundColor: colors.surfaceLight || colors.background, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border,
         maxWidth: 220,
     },
-    pillLabel: { fontSize: 12, fontWeight: '600', color: colors.textSecondary },
-    pillValue: { fontSize: 12, fontWeight: '800', color: colors.textPrimary, flexShrink: 1 },
+    pillValue: { fontSize: 12, fontWeight: '700', color: colors.textPrimary, flexShrink: 1 },
     dot: { width: 6, height: 6, borderRadius: 3 },
 
     backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.45)' },

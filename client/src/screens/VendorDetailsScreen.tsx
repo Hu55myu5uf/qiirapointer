@@ -344,7 +344,7 @@ export default function VendorDetailsScreen({ route, navigation }: any) {
         hoursTile(vendor.businessHours),
         categoryTile(vendor.category),
         agentListingCount > 0 ? {
-            key: 'homes', icon: 'home-outline', label: 'Homes & Spaces', value: `${agentListingCount} listed`, tone: 'neutral' as const,
+            key: 'homes', icon: 'home-outline', label: 'Homes & Spaces', value: `${agentListingCount} ${agentListingCount === 1 ? 'home' : 'homes'} listed`, tone: 'neutral' as const,
             onPress: () => navigation.navigate('Listings', { agentId: vendor.id || vendor.uid, agentName: vendor.businessName }),
         } : null,
         sinceTile(vendor.createdAt),

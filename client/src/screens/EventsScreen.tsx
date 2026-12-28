@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, TextInput, ActivityIndicator, RefreshControl, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, TextInput, ActivityIndicator, RefreshControl, ScrollView, Animated } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Location from 'expo-location';
 import { useFocusEffect } from '@react-navigation/native';
 import { Image } from '../components/CachedImage';
+import { useCollapsibleHeader } from '../components/BrandHeader';
 import { useTheme } from '../context/ThemeContext';
 import { eventAPI } from '../services/api';
 import { SPACING, FONT_SIZES, BORDER_RADIUS, CONTENT_MAX_WIDTH } from '../constants/theme';
@@ -24,6 +25,8 @@ export default function EventsScreen({ navigation }: any) {
     const [featured, setFeatured] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
+    // Search, shortcuts and filters slide away while reading the list, back on scrolling up
+    const collapsible = useCollapsibleHeader(true, 'scroll', { belowHeader: true });
 
     const load = useCallback(async () => {
         try {
@@ -87,8 +90,8 @@ export default function EventsScreen({ navigation }: any) {
         );
     };
 
-    const header = (
-        <View>
+    const top = (
+        <Animated.View style={[styles.top, collapsible.style]} onLayout={collapsible.onLayout}>
             <View style={styles.searchRow}>
                 <Ionicons name="search" size={18} color={colors.textTertiary} />
                 <TextInput
@@ -132,6 +135,11 @@ export default function EventsScreen({ navigation }: any) {
                     </TouchableOpacity>
                 ))}
             </ScrollView>
+        </Animated.View>
+    );
+
+    const header = (
+        <View>
             {featured.length ? (
                 <View>
                     <Text style={styles.section}>Featured</Text>
@@ -154,16 +162,19 @@ export default function EventsScreen({ navigation }: any) {
 
     return (
         <View style={styles.container}>
+            {top}
             {loading ? (
-                <View style={styles.center}><ActivityIndicator color={colors.primary} /></View>
+                <View style={[styles.center, { paddingTop: collapsible.height }]}><ActivityIndicator color={colors.primary} /></View>
             ) : (
                 <FlashList
                     data={events}
                     keyExtractor={e => e.id}
                     renderItem={renderCard}
                     ListHeaderComponent={header}
-                    refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} colors={[colors.primary]} tintColor={colors.primary} />}
-                    contentContainerStyle={{ paddingBottom: 110 }}
+                    refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} progressViewOffset={collapsible.height} colors={[colors.primary]} tintColor={colors.primary} />}
+                    contentContainerStyle={{ paddingBottom: 110, paddingTop: collapsible.height }}
+                    onScroll={collapsible.onScroll}
+                    scrollEventThrottle={16}
                     ListEmptyComponent={
                         <View style={styles.empty}>
                             <Ionicons name="calendar-outline" size={44} color={colors.textTertiary} />
@@ -182,7 +193,8 @@ export default function EventsScreen({ navigation }: any) {
 }
 
 const getStyles = (colors: any) => StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.background },
+    container: { flex: 1, backgroundColor: colors.background, overflow: 'hidden' },
+    top: { backgroundColor: colors.background, paddingBottom: SPACING.sm },
     center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
     searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, margin: SPACING.md, marginBottom: SPACING.sm, paddingHorizontal: SPACING.md, minHeight: 44, borderRadius: 22, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
     search: { flex: 1, color: colors.textPrimary, fontSize: FONT_SIZES.md },

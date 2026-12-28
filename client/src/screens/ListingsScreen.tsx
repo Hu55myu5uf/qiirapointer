@@ -9,12 +9,14 @@ import {
     RefreshControl,
     ScrollView,
     Modal,
+    Animated,
 } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Location from 'expo-location';
 import { Image } from '../components/CachedImage';
 import MapView, { Marker, Callout } from '../components/MapView';
+import { useCollapsibleHeader } from '../components/BrandHeader';
 import { useTheme } from '../context/ThemeContext';
 import { listingAPI } from '../services/api';
 import { useAuthStore } from '../store/authStore';
@@ -44,6 +46,9 @@ export default function ListingsScreen({ navigation, route }: any) {
     const [filterOpen, setFilterOpen] = useState(false);
     const [mapMode, setMapMode] = useState(false);
     const [coords, setCoords] = useState<{ latitude: number; longitude: number } | null>(null);
+    // Search and filters slide away while reading the list, back on scrolling up (not on the map)
+    const collapsible = useCollapsibleHeader(!mapMode && !agentId, 'scroll', { belowHeader: true });
+    useEffect(() => { collapsible.reset(); }, [mapMode]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const load = useCallback(async () => {
         try {
@@ -129,7 +134,7 @@ export default function ListingsScreen({ navigation, route }: any) {
 
     return (
         <View style={styles.container}>
-            {!agentId ? (<View style={styles.top}>
+            {!agentId ? (<Animated.View style={[styles.top, collapsible.style]} onLayout={collapsible.onLayout}>
                 <View style={styles.searchRow}>
                     <View style={styles.search}>
                         <Ionicons name="search-outline" size={18} color={colors.textTertiary} />
@@ -162,10 +167,10 @@ export default function ListingsScreen({ navigation, route }: any) {
                     <Ionicons name="shield-checkmark-outline" size={14} color={colors.textSecondary} />
                     <Text style={styles.safetyText}>Never pay before inspecting. Pointer never asks you to pay an agent.</Text>
                 </View>
-            </View>) : null}
+            </Animated.View>) : null}
 
             {loading ? (
-                <ActivityIndicator style={{ marginTop: 40 }} color={colors.primary} />
+                <ActivityIndicator style={{ marginTop: collapsible.height + 40 }} color={colors.primary} />
             ) : mapMode ? (
                 <MapView style={{ flex: 1 }} initialRegion={{ ...region, latitudeDelta: 0.2, longitudeDelta: 0.2 }} showsUserLocation>
                     {withPins.map(l => (
@@ -185,8 +190,10 @@ export default function ListingsScreen({ navigation, route }: any) {
                     data={listings}
                     keyExtractor={l => l.id}
                     renderItem={renderCard}
-                    refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} colors={[colors.primary]} tintColor={colors.primary} />}
-                    contentContainerStyle={{ paddingBottom: 100, paddingTop: SPACING.sm }}
+                    refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} progressViewOffset={collapsible.height} colors={[colors.primary]} tintColor={colors.primary} />}
+                    contentContainerStyle={{ paddingBottom: 100, paddingTop: collapsible.height + SPACING.sm }}
+                    onScroll={collapsible.onScroll}
+                    scrollEventThrottle={16}
                     ListEmptyComponent={
                         <View style={styles.empty}>
                             <Ionicons name="home-outline" size={44} color={colors.textTertiary} />
@@ -278,7 +285,7 @@ export default function ListingsScreen({ navigation, route }: any) {
 }
 
 const getStyles = (colors: any) => StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.background },
+    container: { flex: 1, backgroundColor: colors.background, overflow: 'hidden' },
     top: { backgroundColor: colors.surface, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, paddingTop: SPACING.sm },
     searchRow: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: SPACING.md },
     search: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: SPACING.md, minHeight: 42, borderRadius: BORDER_RADIUS.md, backgroundColor: colors.surfaceLight, borderWidth: 1, borderColor: colors.border },

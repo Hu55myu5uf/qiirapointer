@@ -62,7 +62,7 @@ export function locationTile(address?: string | null, location?: { latitude?: nu
 
 export function hoursTile(businessHours: any): InfoTile {
     if (!businessHours) {
-        return { key: 'hours', icon: 'time-outline', label: 'Hours', value: 'Not set', tone: 'neutral', sheet: { title: 'Opening hours', body: 'This business hasn’t added its opening hours yet. Send them a message to ask.' } };
+        return { key: 'hours', icon: 'time-outline', label: 'Hours', value: 'Hours not set', tone: 'neutral', sheet: { title: 'Opening hours', body: 'This business hasn’t added its opening hours yet. Send them a message to ask.' } };
     }
     const now = isCurrentlyOpen(businessHours);
     return {
@@ -94,7 +94,7 @@ export function sinceTile(createdAt?: string | null): InfoTile | null {
     if (!d || isNaN(d.getTime())) return null;
     const label = d.toLocaleDateString(Platform.OS === 'web' ? undefined : 'en-GB', { month: 'short', year: 'numeric' });
     return {
-        key: 'since', icon: 'calendar-outline', label: 'On Pointer', value: `Since ${d.getFullYear()}`, tone: 'neutral',
+        key: 'since', icon: 'calendar-outline', label: 'On Pointer', value: `Joined ${d.getFullYear()}`, tone: 'neutral',
         sheet: { title: 'Member since', body: `Joined Pointer in ${label}.` },
     };
 }

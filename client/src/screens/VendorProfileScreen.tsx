@@ -712,7 +712,7 @@ export default function VendorProfileScreen({ navigation }: any) {
             key: 'location',
             icon: hasShopLocation ? (useLiveLocation ? 'navigate' : 'location') : 'alert-circle-outline',
             label: 'Location',
-            value: !hasShopLocation ? 'Not on map' : useLiveLocation ? 'Live' : (areaOf(address) || 'On the map'),
+            value: !hasShopLocation ? 'Not on map' : useLiveLocation ? 'Live location' : (areaOf(address) || 'On the map'),
             tone: hasShopLocation ? 'neutral' : 'warn',
             sheet: {
                 title: hasShopLocation ? 'Your shop is on the map' : "Customers can't find you on the map yet",
@@ -752,7 +752,7 @@ export default function VendorProfileScreen({ navigation }: any) {
         },
         { ...hoursTile(businessHours), sheet: { ...hoursTile(businessHours).sheet!, actions: [{ label: 'Edit hours', icon: 'create-outline', onPress: () => setIsEditing(true) }] } },
         categoryTile(category) || {
-            key: 'category', icon: 'pricetag-outline', label: 'Category', value: 'Add one', tone: 'warn',
+            key: 'category', icon: 'pricetag-outline', label: 'Category', value: 'Add category', tone: 'warn',
             onPress: () => setIsEditing(true),
         },
         LISTING_CATEGORIES.includes(mainCategoryOf(category)) ? {

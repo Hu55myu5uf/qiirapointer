@@ -129,46 +129,54 @@ export default function BrandHeader({
 }
 
 /**
- * Instagram-style collapsing top area: it slides away while scrolling down through the list and
- * comes back as soon as you scroll up. The status bar area stays covered.
+ * Collapsing top area (search, switches, filters), the same on every list:
+ *  - swipe up through the list (reading on): it slides away
+ *  - swipe down even a little: it comes straight back
+ *  - at the very top of the list it is always shown
+ * 'paged' (full-screen Showcase) sits over the videos; call setHidden as you move between them.
  *
- * Usage: put the header in <Animated.View style={[collapsible.style]} onLayout={collapsible.onLayout}>,
+ * Usage: put the header in <Animated.View style={collapsible.style} onLayout={collapsible.onLayout}>,
  * give the list `onScroll={collapsible.onScroll}` and `contentContainerStyle={{ paddingTop: collapsible.height }}`.
+ * `belowHeader`: the screen already has a navigation title bar above (e.g. Homes, Events), so the
+ * whole area slides away and the status bar needs no cover.
+ *
+ * One animated value, always moved by the native driver, so switching between the feed and the
+ * Showcase can never leave the header stuck. Call reset() when the list changes (e.g. tab switch).
  */
-/**
- * Collapsing top area.
- *  - 'scroll' (lists): slides away while scrolling down, back on scrolling up.
- *  - 'paged' (full-screen Showcase): sits over the content; slides away when you move on to the
- *    next video and comes back when you go back (call setHidden).
- */
-export function useCollapsibleHeader(enabled = true, mode: 'scroll' | 'paged' = 'scroll') {
+export function useCollapsibleHeader(enabled = true, mode: 'scroll' | 'paged' = 'scroll', opts: { belowHeader?: boolean } = {}) {
     const insets = useSafeAreaInsets();
+    const top = opts.belowHeader ? 0 : insets.top;
     const [height, setHeight] = useState(0);
     const [hidden, setHiddenState] = useState(false);
-    const scrollY = useRef(new Animated.Value(0)).current;
-    const pagedY = useRef(new Animated.Value(0)).current;
-    const travel = Math.max(0, height - insets.top);
+    const shift = useRef(new Animated.Value(0)).current; // 0 shown, 1 hidden
+    const hiddenRef = useRef(false);
+    const lastY = useRef(0);
+    const travel = Math.max(0, height - top);
 
-    const translateY = useMemo(() => {
-        if (!enabled || travel <= 0) return 0;
-        if (mode === 'paged') {
-            return pagedY.interpolate({ inputRange: [0, 1], outputRange: [0, -travel], extrapolate: 'clamp' });
-        }
-        return Animated.diffClamp(scrollY, 0, travel).interpolate({
-            inputRange: [0, travel],
-            outputRange: [0, -travel],
-            extrapolate: 'clamp',
-        });
-    }, [enabled, travel, scrollY, pagedY, mode]);
-
-    const onScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
-        scrollY.setValue(Math.max(0, e.nativeEvent.contentOffset.y));
-    }, [scrollY]);
+    const translateY = useMemo(
+        () => (enabled && travel > 0 ? shift.interpolate({ inputRange: [0, 1], outputRange: [0, -travel], extrapolate: 'clamp' }) : 0),
+        [enabled, travel, shift],
+    );
 
     const setHidden = useCallback((h: boolean) => {
+        if (hiddenRef.current === h) return;
+        hiddenRef.current = h;
         setHiddenState(h);
-        Animated.timing(pagedY, { toValue: h ? 1 : 0, duration: 220, useNativeDriver: true }).start();
-    }, [pagedY]);
+        Animated.timing(shift, { toValue: h ? 1 : 0, duration: 200, useNativeDriver: true }).start();
+    }, [shift]);
+
+    const onScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+        const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+        const y = contentOffset.y;
+        const dy = y - lastY.current;
+        lastY.current = y;
+        // Near the top: always shown
+        if (y <= Math.max(24, travel * 0.6)) { setHidden(false); return; }
+        // Ignore the bounce at the very end of the list
+        if (y + layoutMeasurement.height >= contentSize.height - 4) return;
+        if (dy > 6) setHidden(true);
+        else if (dy < -6) setHidden(false);
+    }, [setHidden, travel]);
 
     const onLayout = useCallback((e: LayoutChangeEvent) => {
         const h = Math.round(e.nativeEvent.layout.height);
@@ -180,17 +188,18 @@ export function useCollapsibleHeader(enabled = true, mode: 'scroll' | 'paged' = 
         : null;
 
     /** Keeps the status bar area covered while the header is slid away */
-    const statusBarCover = enabled ? (
+    const statusBarCover = enabled && !opts.belowHeader ? (
         <StatusBarCover />
     ) : null;
 
-    const reset = () => { scrollY.setValue(0); pagedY.setValue(0); setHiddenState(false); };
+    const reset = () => { lastY.current = 0; hiddenRef.current = false; shift.setValue(0); setHiddenState(false); };
 
     return {
         // Space lists leave at the top; the paged Showcase runs underneath the header instead
         height: enabled && mode === 'scroll' ? height : 0,
         /** How far down the header reaches right now (for content drawn under it) */
-        overlap: enabled ? (mode === 'paged' && hidden ? insets.top : height) : 0,
+        overlap: enabled ? (hidden ? top : height) : 0,
+        hidden,
         onScroll, onLayout, style, statusBarCover, setHidden, reset,
     };
 }

@@ -165,7 +165,7 @@ export default function UpgradeToVendorModal({
                     <ScrollView showsVerticalScrollIndicator={false}>
                         <View style={[styles.infoBanner, { backgroundColor: 'rgba(178, 138, 69, 0.1)', borderColor: '#B28A45' }]}>
                             <Text style={[styles.infoBannerText, { color: colors.textPrimary }]}>
-                                Upgrade your account to unlock store publishing, post showcase reels, manage catalogs, and receive direct customer orders.
+                                Upgrade your account to unlock store publishing, post showcases, manage catalogs, and receive direct customer orders.
                             </Text>
                         </View>
 

@@ -151,11 +151,11 @@ function PostMediaCarousel({ item, colors, styles, isActive = false, muted = tru
                 </TouchableOpacity>
             ) : null}
 
-            {/* Reel badge */}
+            {/* Showcase badge */}
             {isReel && (
                 <View style={styles.reelBadge}>
                     <Ionicons name="play" size={14} color="#fff" />
-                    <Text style={styles.reelBadgeText}>REEL</Text>
+                    <Text style={styles.reelBadgeText}>SHOWCASE</Text>
                 </View>
             )}
 
@@ -784,7 +784,7 @@ export default function ExploreScreen({ navigation, route }: any) {
                     </View>
                 </View>
 
-                {/* Media Image(s) / Reel (if present) */}
+                {/* Media Image(s) / Showcase video (if present) */}
                 {hasMedia ? (
                     <PostMediaCarousel
                         item={item}

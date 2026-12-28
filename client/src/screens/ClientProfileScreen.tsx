@@ -202,7 +202,7 @@ export default function ClientProfileScreen() {
             key: 'business',
             icon: 'storefront-outline',
             label: 'Business',
-            value: hasPendingConversion ? 'Under review' : 'Become a vendor',
+            value: hasPendingConversion ? 'Vendor review' : 'Become a vendor',
             tone: hasPendingConversion ? 'warn' : 'neutral',
             sheet: {
                 title: hasPendingConversion ? 'Vendor upgrade pending' : 'Sell on Pointer',
@@ -213,7 +213,7 @@ export default function ClientProfileScreen() {
             },
         },
         {
-            key: 'communities', icon: 'people-outline', label: 'Communities', value: 'Browse', tone: 'neutral',
+            key: 'communities', icon: 'people-outline', label: 'Communities', value: 'Communities', tone: 'neutral',
             onPress: () => navigation.navigate('Explore', { screen: 'Communities', initial: false }),
         },
         {

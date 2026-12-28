@@ -53,7 +53,7 @@ export async function shareVendorProfile(params: ShareVendorParams): Promise<boo
 }
 
 /**
- * Share a Vendor Post or Reel
+ * Share a Vendor Post or Showcase
  */
 export async function sharePost(params: SharePostParams): Promise<boolean> {
     try {
