@@ -628,6 +628,13 @@ export default function AdminDashboardScreen({ navigation }: any) {
                     </TouchableOpacity>
                     <TouchableOpacity
                         style={styles.headerButton}
+                        onPress={() => navigation?.navigate('AdminAnnouncements')}
+                    >
+                        <Ionicons name="sparkles-outline" size={14} color="#FFFFFF" />
+                        <Text style={styles.headerButtonText}>Announcements</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                        style={styles.headerButton}
                         onPress={() => setPasswordModalVisible(true)}
                     >
                         <Text style={styles.headerButtonText}>🔒 Password</Text>

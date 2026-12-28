@@ -58,6 +58,7 @@ import EventManageScreen from './src/screens/EventManageScreen';
 import ScanTicketScreen from './src/screens/ScanTicketScreen';
 import AdminEventsScreen from './src/screens/AdminEventsScreen';
 import AdminPromotionsScreen from './src/screens/AdminPromotionsScreen';
+import AdminAnnouncementsScreen from './src/screens/AdminAnnouncementsScreen';
 import { useNotificationStore } from './src/store/notificationStore';
 import { useFonts } from 'expo-font';
 import { Montserrat_900Black } from '@expo-google-fonts/montserrat/900Black';
@@ -65,6 +66,7 @@ import IncomingCallModal from './src/components/IncomingCallModal';
 import ThemedAlertModal from './src/components/ThemedAlertModal';
 import ToastHost from './src/components/ToastHost';
 import TermsGate from './src/components/TermsGate';
+import AnnouncementGate from './src/components/AnnouncementGate';
 import { needsTermsAgreement, takeAgreedAtSignUp } from './src/constants/legal';
 import UploadBanner from './src/components/UploadBanner';
 import AdminPreviewBanner from './src/components/AdminPreviewBanner';
@@ -944,6 +946,11 @@ function AdminDashboardStack() {
         options={{ title: 'Promotions' }}
       />
       <Stack.Screen
+        name="AdminAnnouncements"
+        component={isGuest ? SignInRequiredScreen : AdminAnnouncementsScreen}
+        options={{ title: 'Announcements' }}
+      />
+      <Stack.Screen
         name="Communities"
         component={isGuest ? SignInRequiredScreen : CommunitiesScreen}
         options={{ title: 'Communities' }}
@@ -1338,6 +1345,10 @@ function MainApp() {
             visible={needsTerms && isAuthenticated}
             onAgreed={() => setNeedsTerms(false)}
             onLogOut={() => { setNeedsTerms(false); signOutLocally(auth.currentUser?.uid); }}
+          />
+          <AnnouncementGate
+            enabled={(isAuthenticated || isGuest) && !needsTerms}
+            userKey={`${user?.uid || 'guest'}:${realRole || ''}`}
           />
         </NavigationContainer>
     </AppFrame>

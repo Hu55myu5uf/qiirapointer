@@ -343,6 +343,14 @@ export const eventAPI = {
     feature: (id: string, featured: boolean) => api.post(`/events/${encodeURIComponent(id)}/feature`, { featured }),
 };
 
+/** Messages from Pointer that pop up once when the app is opened (New Year, Eid, news …) */
+export const announcementAPI = {
+    active: () => api.get('/announcements/active'),
+    list: () => api.get('/announcements/admin'),
+    create: (data: any) => api.post('/announcements/admin', data),
+    end: (id: string) => api.post(`/announcements/admin/${encodeURIComponent(id)}/end`),
+};
+
 /** Paid promotions (admin) and the live ones the app shows. Payments only ever go to Pointer. */
 export const promotionAPI = {
     live: (placement: string, category?: string) => api.get('/promotions/live', { params: { placement, category } }),

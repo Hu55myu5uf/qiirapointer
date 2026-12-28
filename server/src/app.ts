@@ -21,6 +21,7 @@ import listingRoutes from './routes/listing.routes';
 import eventRoutes from './routes/event.routes';
 import legalRoutes from './routes/legal.routes';
 import promotionRoutes from './routes/promotion.routes';
+import announcementRoutes from './routes/announcement.routes';
 
 // Express application (no network listener here — see index.ts). Importable by tests.
 const app: Application = express();
@@ -107,6 +108,7 @@ app.use('/api/communities', communityRoutes);
 app.use('/api/listings', listingRoutes);
 app.use('/api/events', eventRoutes);
 app.use('/api/promotions', promotionRoutes);
+app.use('/api/announcements', announcementRoutes);
 
 // Public legal pages (Google Play needs these links): /privacy, /terms, /delete-account
 app.use('/', legalRoutes);
