@@ -99,7 +99,6 @@ export function InfoTiles({ tiles, embedded = false }: { tiles: Array<InfoTile |
     const { colors } = useTheme();
     const insets = useSafeAreaInsets();
     const styles = getStyles(colors);
-    const [width, setWidth] = useState(0);
     // The open sheet is looked up by key, so it shows the tile's latest state (e.g. a switch inside it)
     const [openKey, setOpenKey] = useState<string | null>(null);
 
@@ -107,35 +106,30 @@ export function InfoTiles({ tiles, embedded = false }: { tiles: Array<InfoTile |
     const open = openKey ? shown.find(t => t.key === openKey) || null : null;
     if (!shown.length) return null;
 
-    // 3 across on phones, 4 on wider screens; tiles keep the same size on every row
-    const gap = 8;
-    const cols = width >= 560 ? 4 : 3;
-    const tileWidth = width ? Math.floor((width - gap * (cols - 1)) / cols) : undefined;
-
     return (
-        <View style={embedded ? styles.tilesEmbedded : styles.tilesWrap} onLayout={e => setWidth(Math.round(e.nativeEvent.layout.width))}>
-            <View style={[styles.tilesGrid, { gap }]}>
+        <View style={embedded ? styles.tilesEmbedded : styles.tilesWrap}>
+            {/* One row of slim rounded pills; swipe sideways for more */}
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.pillRow, embedded && { paddingHorizontal: SPACING.md }]}>
                 {shown.map(t => {
                     const c = toneColor(t.tone, colors);
+                    const alert = t.tone === 'warn' || t.tone === 'bad';
                     return (
                         <TouchableOpacity
                             key={t.key}
-                            style={[styles.tile, tileWidth ? { width: tileWidth } : { width: '31%' }, t.tone === 'warn' || t.tone === 'bad' ? { borderColor: c } : null]}
+                            style={[styles.pill, alert ? { borderColor: c } : null]}
                             onPress={() => (t.onPress ? t.onPress() : t.sheet ? setOpenKey(t.key) : undefined)}
                             activeOpacity={0.75}
                             accessibilityRole="button"
                             accessibilityLabel={`${t.label}: ${t.value}`}
                         >
-                            <View style={styles.tileTop}>
-                                <Ionicons name={t.icon as any} size={16} color={c} />
-                                {t.tone === 'warn' || t.tone === 'bad' ? <View style={[styles.dot, { backgroundColor: c }]} /> : null}
-                            </View>
-                            <Text style={styles.tileLabel} numberOfLines={1}>{t.label}</Text>
-                            <Text style={[styles.tileValue, t.tone && t.tone !== 'neutral' ? { color: c } : null]} numberOfLines={1}>{t.value}</Text>
+                            <Ionicons name={t.icon as any} size={14} color={c} />
+                            <Text style={styles.pillLabel} numberOfLines={1}>{t.label}</Text>
+                            <Text style={[styles.pillValue, t.tone && t.tone !== 'neutral' ? { color: c } : null]} numberOfLines={1}>{t.value}</Text>
+                            {alert ? <View style={[styles.dot, { backgroundColor: c }]} /> : null}
                         </TouchableOpacity>
                     );
                 })}
-            </View>
+            </ScrollView>
 
             <Modal visible={Boolean(open)} transparent animationType="slide" onRequestClose={() => setOpenKey(null)}>
                 <TouchableWithoutFeedback onPress={() => setOpenKey(null)}>
@@ -205,21 +199,18 @@ const getStyles = (colors: any) => StyleSheet.create({
     more: { fontSize: 13, fontWeight: '700', color: colors.primary },
 
     tilesWrap: { marginHorizontal: SPACING.md, marginTop: SPACING.sm },
-    tilesEmbedded: { marginTop: SPACING.sm },
-    tilesGrid: { flexDirection: 'row', flexWrap: 'wrap' },
-    tile: {
-        minHeight: 76,
-        padding: 10,
-        borderRadius: 12,
-        backgroundColor: colors.surfaceLight,
-        borderWidth: 1,
-        borderColor: colors.border,
-        justifyContent: 'space-between',
+    // Pills scroll edge to edge inside the About card
+    tilesEmbedded: { marginTop: SPACING.sm, marginHorizontal: -SPACING.md },
+    pillRow: { flexDirection: 'row', gap: 8, paddingRight: 4 },
+    pill: {
+        flexDirection: 'row', alignItems: 'center', gap: 6,
+        height: 34, paddingHorizontal: 12, borderRadius: 17,
+        backgroundColor: colors.surfaceLight || colors.background, borderWidth: 1, borderColor: colors.border,
+        maxWidth: 240,
     },
-    tileTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+    pillLabel: { fontSize: 12, fontWeight: '600', color: colors.textSecondary },
+    pillValue: { fontSize: 12, fontWeight: '800', color: colors.textPrimary, flexShrink: 1 },
     dot: { width: 8, height: 8, borderRadius: 4 },
-    tileLabel: { fontSize: 11, fontWeight: '700', letterSpacing: 0.4, color: colors.textSecondary, marginTop: 6 },
-    tileValue: { fontSize: 13, fontWeight: '800', color: colors.textPrimary, marginTop: 1 },
 
     backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.45)' },
     sheet: {

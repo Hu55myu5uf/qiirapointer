@@ -135,24 +135,40 @@ export default function BrandHeader({
  * Usage: put the header in <Animated.View style={[collapsible.style]} onLayout={collapsible.onLayout}>,
  * give the list `onScroll={collapsible.onScroll}` and `contentContainerStyle={{ paddingTop: collapsible.height }}`.
  */
-export function useCollapsibleHeader(enabled = true) {
+/**
+ * Collapsing top area.
+ *  - 'scroll' (lists): slides away while scrolling down, back on scrolling up.
+ *  - 'paged' (full-screen Showcase): sits over the content; slides away when you move on to the
+ *    next video and comes back when you go back (call setHidden).
+ */
+export function useCollapsibleHeader(enabled = true, mode: 'scroll' | 'paged' = 'scroll') {
     const insets = useSafeAreaInsets();
     const [height, setHeight] = useState(0);
+    const [hidden, setHiddenState] = useState(false);
     const scrollY = useRef(new Animated.Value(0)).current;
+    const pagedY = useRef(new Animated.Value(0)).current;
     const travel = Math.max(0, height - insets.top);
 
     const translateY = useMemo(() => {
         if (!enabled || travel <= 0) return 0;
+        if (mode === 'paged') {
+            return pagedY.interpolate({ inputRange: [0, 1], outputRange: [0, -travel], extrapolate: 'clamp' });
+        }
         return Animated.diffClamp(scrollY, 0, travel).interpolate({
             inputRange: [0, travel],
             outputRange: [0, -travel],
             extrapolate: 'clamp',
         });
-    }, [enabled, travel, scrollY]);
+    }, [enabled, travel, scrollY, pagedY, mode]);
 
     const onScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
         scrollY.setValue(Math.max(0, e.nativeEvent.contentOffset.y));
     }, [scrollY]);
+
+    const setHidden = useCallback((h: boolean) => {
+        setHiddenState(h);
+        Animated.timing(pagedY, { toValue: h ? 1 : 0, duration: 220, useNativeDriver: true }).start();
+    }, [pagedY]);
 
     const onLayout = useCallback((e: LayoutChangeEvent) => {
         const h = Math.round(e.nativeEvent.layout.height);
@@ -168,7 +184,15 @@ export function useCollapsibleHeader(enabled = true) {
         <StatusBarCover />
     ) : null;
 
-    return { height: enabled ? height : 0, onScroll, onLayout, style, statusBarCover, reset: () => scrollY.setValue(0) };
+    const reset = () => { scrollY.setValue(0); pagedY.setValue(0); setHiddenState(false); };
+
+    return {
+        // Space lists leave at the top; the paged Showcase runs underneath the header instead
+        height: enabled && mode === 'scroll' ? height : 0,
+        /** How far down the header reaches right now (for content drawn under it) */
+        overlap: enabled ? (mode === 'paged' && hidden ? insets.top : height) : 0,
+        onScroll, onLayout, style, statusBarCover, setHidden, reset,
+    };
 }
 
 function StatusBarCover() {

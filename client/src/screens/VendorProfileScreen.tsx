@@ -773,11 +773,18 @@ export default function VendorProfileScreen({ navigation }: any) {
         return (
             <TabSwipeHandler currentTab="Profile" navigation={navigation}>
                 <View style={styles.container}>
-                {/* Pointer bar: new post (the one ➕) and notifications */}
+                {/* Pointer bar: new post (the one ➕), log out and notifications */}
                 <BrandHeader
                     navigation={navigation}
                     actions={
-                        <HeaderIconButton icon="add" filled label="New post" onPress={() => navigation.navigate('CreatePost')} />
+                        <>
+                            <HeaderIconButton icon="add" filled label="New post" onPress={() => navigation.navigate('CreatePost')} />
+                            <HeaderIconButton
+                                icon="log-out-outline"
+                                label="Log out"
+                                onPress={() => confirmAction('Logout', 'Are you sure you want to logout of your vendor account?', () => auth.signOut(), 'Logout')}
+                            />
+                        </>
                     }
                 />
                 <ScrollView contentContainerStyle={styles.viewContent} showsVerticalScrollIndicator={false}>
@@ -886,7 +893,7 @@ export default function VendorProfileScreen({ navigation }: any) {
                                     >
                                         <Ionicons name="add-circle-outline" size={18} color={colors.textInverse} />
                                         <Text style={{ color: colors.textInverse, fontWeight: 'bold', fontSize: FONT_SIZES.sm }}>
-                                            + Create New Post / Reel
+                                            New post / Showcase
                                         </Text>
                                     </TouchableOpacity>
 
@@ -1294,27 +1301,6 @@ export default function VendorProfileScreen({ navigation }: any) {
                             )}
                         </View>
 
-                        {/* Persistent Profile Bottom Logout Button */}
-                        <View style={{ paddingHorizontal: SPACING.md, marginTop: SPACING.xl, marginBottom: SPACING.lg }}>
-                            <TouchableOpacity
-                                style={{
-                                    flexDirection: 'row',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    gap: 8,
-                                    paddingVertical: 14,
-                                    backgroundColor: 'rgba(239, 68, 68, 0.08)',
-                                    borderRadius: BORDER_RADIUS.md,
-                                    borderWidth: 1.5,
-                                    borderColor: 'rgba(239, 68, 68, 0.35)',
-                                }}
-                                onPress={() => confirmAction('Logout', 'Are you sure you want to logout of your vendor account?', () => auth.signOut(), 'Logout')}
-                                activeOpacity={0.8}
-                            >
-                                <Ionicons name="log-out-outline" size={20} color={theme === 'dark' ? '#FF8A80' : '#C62828'} />
-                                <Text style={{ color: theme === 'dark' ? '#FF8A80' : '#C62828', fontWeight: 'bold', fontSize: FONT_SIZES.md }}>Log Out</Text>
-                            </TouchableOpacity>
-                        </View>
                     </View>
                 </ScrollView>
 

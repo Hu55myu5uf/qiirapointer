@@ -202,8 +202,9 @@ export default function ExploreScreen({ navigation, route }: any) {
     }).current;
 
     const [activeTab, setActiveTab] = useState<'feed' | 'reels'>('feed');
-    // Collapsing top area on the feed (the Showcase player keeps a fixed bar)
-    const collapsible = useCollapsibleHeader(activeTab === 'feed');
+    // Collapsing top area: on the feed it follows scrolling; on Showcase it slides away when you
+    // move on to the next video and comes back when you go back
+    const collapsible = useCollapsibleHeader(true, activeTab === 'reels' ? 'paged' : 'scroll');
     useEffect(() => { collapsible.reset(); }, [activeTab]);
 
     useEffect(() => {
@@ -991,6 +992,8 @@ export default function ExploreScreen({ navigation, route }: any) {
                     isInCart={(id) => isInCart(id)}
                     onRefresh={handleRefresh}
                     refreshing={refreshing}
+                    topInset={collapsible.overlap}
+                    onIndexChange={(index, prev) => collapsible.setHidden(index > 0 && index > prev)}
                 />
             ) : (
                 <FlashList

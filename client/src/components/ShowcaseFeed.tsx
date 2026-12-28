@@ -162,6 +162,7 @@ interface ShowcaseItemProps {
     onVendorPress: (vendorId: string) => void;
     onAddToCart?: (item: any) => void;
     isInCart?: boolean;
+    topInset?: number;
 }
 
 function ShowcaseItemCard({
@@ -178,6 +179,7 @@ function ShowcaseItemCard({
     onVendorPress,
     onAddToCart,
     isInCart,
+    topInset = 0,
 }: ShowcaseItemProps) {
     const videoRef = useRef<any>(null);
     const navigation: any = useNavigation();
@@ -247,7 +249,7 @@ function ShowcaseItemCard({
             )}
 
             {/* Top Showcase indicator */}
-            <View style={[styles.topBadgeRow, { flexDirection: 'row', alignItems: 'center', gap: 8 }]} pointerEvents="box-none">
+            <View style={[styles.topBadgeRow, { top: SPACING.md + topInset, flexDirection: 'row', alignItems: 'center', gap: 8 }]} pointerEvents="box-none">
                 <View style={styles.showcaseLiveBadge} pointerEvents="none">
                     <Ionicons name="film-outline" size={13} color="#FFFFFF" />
                     <Text style={styles.showcaseLiveBadgeText}>POINTER SHOWCASE</Text>
@@ -430,6 +432,10 @@ interface ShowcaseFeedProps {
     isInCart?: (id: string) => boolean;
     onRefresh?: () => void;
     refreshing?: boolean;
+    /** How much of the top is covered by the screen's header (badges move below it) */
+    topInset?: number;
+    /** Called when the video on screen changes (index, previous index) */
+    onIndexChange?: (index: number, prev: number) => void;
 }
 
 export default function ShowcaseFeed({
@@ -444,6 +450,8 @@ export default function ShowcaseFeed({
     isInCart,
     onRefresh,
     refreshing,
+    topInset = 0,
+    onIndexChange,
 }: ShowcaseFeedProps) {
     const { colors } = useTheme();
     const [activeIndex, setActiveIndex] = useState(0);
@@ -454,6 +462,14 @@ export default function ShowcaseFeed({
     const listRef = useRef<FlatList<any>>(null);
     const activeIndexRef = useRef(0);
     activeIndexRef.current = activeIndex;
+    const prevIndexRef = useRef(0);
+    const onIndexChangeRef = useRef(onIndexChange);
+    onIndexChangeRef.current = onIndexChange;
+    useEffect(() => {
+        const prev = prevIndexRef.current;
+        prevIndexRef.current = activeIndex;
+        if (prev !== activeIndex) onIndexChangeRef.current?.(activeIndex, prev);
+    }, [activeIndex]);
 
     // Filter reels or showcase items; fallback to curated showcase list if empty
     const showcasePosts = React.useMemo(() => {
@@ -507,6 +523,7 @@ export default function ShowcaseFeed({
                         isMuted={isMuted}
                         containerHeight={containerHeight}
                         containerWidth={containerWidth}
+                        topInset={topInset}
                         onToggleMute={() => setIsMuted((prev) => !prev)}
                         onLike={onLike}
                         onComment={onComment}
