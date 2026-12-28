@@ -5,7 +5,7 @@ import {
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect } from '@react-navigation/native';
-import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
+import DateTimePicker, { DateTimePickerAndroid } from '../components/DateTimePickerCompat';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from '../components/CachedImage';
 import CategoryPickerModal from '../components/CategoryPickerModal';

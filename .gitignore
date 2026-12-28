@@ -53,3 +53,7 @@ Thumbs.db
 
 # Local data backups (contain personal data)
 backups/
+
+# Firebase service-account keys (never commit)
+qiirapointer-firebase.json
+*-firebase-adminsdk-*.json

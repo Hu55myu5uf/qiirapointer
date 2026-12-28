@@ -18,6 +18,7 @@ import { authAPI } from '../services/api';
 import { SPACING, FONT_SIZES, BORDER_RADIUS, FORM_MAX_WIDTH } from '../constants/theme';
 import { useTheme } from '../context/ThemeContext';
 import SocialAuthButtons from '../components/SocialAuthButtons';
+import { IS_ADMIN_SITE } from '../config/adminSite';
 import { openLegalPage } from '../constants/legal';
 
 export default function LoginScreen({ navigation }: any) {
@@ -93,8 +94,8 @@ export default function LoginScreen({ navigation }: any) {
         >
             <ScrollView contentContainerStyle={styles.scrollContent}>
                 <View style={styles.header}>
-                    <Text style={styles.title}>Welcome Back!</Text>
-                    <Text style={styles.subtitle}>Sign in to continue</Text>
+                    <Text style={styles.title}>{IS_ADMIN_SITE ? 'Pointer Admin' : 'Welcome Back!'}</Text>
+                    <Text style={styles.subtitle}>{IS_ADMIN_SITE ? 'Sign in with your admin account' : 'Sign in to continue'}</Text>
                 </View>
 
                 <View style={styles.form}>
@@ -154,6 +155,8 @@ export default function LoginScreen({ navigation }: any) {
                         )}
                     </TouchableOpacity>
 
+                    {IS_ADMIN_SITE ? null : (
+                    <>
                     <SocialAuthButtons
                         mode="login"
                         onError={(err) => setErrorMessage(err)}
@@ -181,6 +184,8 @@ export default function LoginScreen({ navigation }: any) {
                     >
                         <Text style={[styles.linkText, { textAlign: 'center' }]}>Browse without an account →</Text>
                     </TouchableOpacity>
+                    </>
+                    )}
                 </View>
             </ScrollView>
         </KeyboardAvoidingView>

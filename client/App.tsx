@@ -68,6 +68,8 @@ import ToastHost from './src/components/ToastHost';
 import TermsGate from './src/components/TermsGate';
 import AnnouncementGate from './src/components/AnnouncementGate';
 import { needsTermsAgreement, needsBirthDate, takeAgreedAtSignUp } from './src/constants/legal';
+import { IS_ADMIN_SITE, ADMIN_IDLE_MINUTES, hideFromSearchEngines } from './src/config/adminSite';
+hideFromSearchEngines();
 import { ConsentPromptModal, ParentRequestsModal } from './src/components/ParentConsent';
 import { useConsentStore } from './src/store/consentStore';
 import UploadBanner from './src/components/UploadBanner';
@@ -887,11 +889,14 @@ function VendorTabs() {
 }
 
 // Admin Dashboard Stack (includes Chat and Profile view for Support Queue)
-function AdminDashboardStack() {
+function AdminDashboardStack({ route }: any) {
   const isGuest = useAuthStore(s => s.isGuest);
   const { colors } = useTheme();
+  // Admin website menu: each section opens this stack at its own screen
+  const start = route?.params?.start || 'AdminDashboardMain';
   return (
     <Stack.Navigator
+      initialRouteName={start}
       screenOptions={{
         headerStyle: { backgroundColor: colors.primary },
         headerTintColor: colors.textInverse,
@@ -1003,12 +1008,24 @@ function AdminTabs() {
     ? (insets.bottom > 0 ? 60 + insets.bottom : 68)
     : 66 + (insets.bottom > 0 ? insets.bottom : 0);
 
+  // Admin website: a menu down the left side with every admin section
+  const side = IS_ADMIN_SITE;
+
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
         headerShown: false,
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.textSecondary,
+        ...(side ? {
+          tabBarPosition: 'left' as const,
+          tabBarLabelPosition: 'beside-icon' as const,
+          tabBarStyle: { width: 240, backgroundColor: colors.surface, borderRightColor: colors.border, paddingTop: 20 },
+          tabBarItemStyle: { height: 48, justifyContent: 'flex-start', paddingHorizontal: 14, borderRadius: 12, marginHorizontal: 8, marginVertical: 2 },
+          tabBarLabelStyle: { fontSize: 14, fontWeight: '600', marginLeft: 12 },
+          tabBarActiveBackgroundColor: colors.surfaceLight,
+        } : {}),
+        ...(side ? {} : {
         tabBarStyle: hideTabBar(route) ? { display: 'none' } : {
           borderTopColor: colors.border,
           backgroundColor: colors.surface,
@@ -1035,11 +1052,16 @@ function AdminTabs() {
           width: 44,
           height: 30,
         },
+        }),
         tabBarIcon: ({ focused }) => {
           let iconName: any = 'ellipse';
           if (route.name === 'Dashboard') iconName = focused ? 'bar-chart' : 'bar-chart-outline';
           else if (route.name === 'Discover') iconName = focused ? 'compass' : 'compass-outline';
           else if (route.name === 'Users') iconName = focused ? 'people' : 'people-outline';
+          else if (route.name === 'PromotionsTab') iconName = focused ? 'megaphone' : 'megaphone-outline';
+          else if (route.name === 'AnnouncementsTab') iconName = focused ? 'notifications' : 'notifications-outline';
+          else if (route.name === 'EventsTab') iconName = focused ? 'calendar' : 'calendar-outline';
+          else if (route.name === 'CommunitiesTab') iconName = focused ? 'people-circle' : 'people-circle-outline';
 
           const iconColor = focused
             ? (theme === 'dark' ? '#000000' : '#FFFFFF')
@@ -1069,20 +1091,33 @@ function AdminTabs() {
           tabBarLabel: 'Dashboard',
         }}
       />
-      <Tab.Screen
-        name="Discover"
-        component={HomeStack}
-        options={{
-          tabBarLabel: 'Discover Vendors',
-        }}
-      />
-      <Tab.Screen
-        name="Users"
-        component={UserManagementScreen}
-        options={{
-          tabBarLabel: 'Users',
-        }}
-      />
+      {side ? (
+        <>
+          <Tab.Screen name="Users" component={UserManagementScreen} options={{ tabBarLabel: 'Users' }} />
+          <Tab.Screen name="PromotionsTab" component={AdminDashboardStack} initialParams={{ start: 'AdminPromotions' }} options={{ tabBarLabel: 'Promotions & push' }} />
+          <Tab.Screen name="AnnouncementsTab" component={AdminDashboardStack} initialParams={{ start: 'AdminAnnouncements' }} options={{ tabBarLabel: 'Announcements' }} />
+          <Tab.Screen name="EventsTab" component={AdminDashboardStack} initialParams={{ start: 'AdminEvents' }} options={{ tabBarLabel: 'Events to review' }} />
+          <Tab.Screen name="CommunitiesTab" component={AdminDashboardStack} initialParams={{ start: 'Communities' }} options={{ tabBarLabel: 'Communities' }} />
+          <Tab.Screen name="Discover" component={HomeStack} options={{ tabBarLabel: 'Discover vendors' }} />
+        </>
+      ) : (
+        <>
+          <Tab.Screen
+            name="Discover"
+            component={HomeStack}
+            options={{
+              tabBarLabel: 'Discover Vendors',
+            }}
+          />
+          <Tab.Screen
+            name="Users"
+            component={UserManagementScreen}
+            options={{
+              tabBarLabel: 'Users',
+            }}
+          />
+        </>
+      )}
     </Tab.Navigator>
   );
 }
@@ -1222,6 +1257,28 @@ function MainApp() {
     setRealRole(null);
   };
 
+  // Admin website: log out after a while with no activity
+  useEffect(() => {
+    if (!IS_ADMIN_SITE || !isAuthenticated) return;
+    const w: any = globalThis as any;
+    if (!w.addEventListener) return;
+    let timer: any;
+    const reset = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        signOutLocally(auth.currentUser?.uid);
+        Alert.alert('Logged out', `You were logged out after ${ADMIN_IDLE_MINUTES} minutes without activity.`);
+      }, ADMIN_IDLE_MINUTES * 60 * 1000);
+    };
+    const events = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll', 'wheel'];
+    events.forEach(e => w.addEventListener(e, reset, { passive: true }));
+    reset();
+    return () => {
+      clearTimeout(timer);
+      events.forEach(e => w.removeEventListener(e, reset));
+    };
+  }, [isAuthenticated]);
+
   // Listen for Firebase auth state changes
   useEffect(() => {
     let cancelled = false;
@@ -1241,7 +1298,7 @@ function MainApp() {
 
       // 1. Instant start from the profile cached on this device (if any)
       const cached = await getCachedProfile(firebaseUser.uid);
-      if (cached && !cancelled) {
+      if (cached && !cancelled && (!IS_ADMIN_SITE || cached.role === 'admin')) {
         applyProfile(firebaseUser, cached);
         setLoading(false);
         setInitializing(false);
@@ -1252,7 +1309,12 @@ function MainApp() {
       const result = await fetchProfileWithRetry(firebaseUser.uid);
       if (cancelled) return;
 
-      if (result.status === 'ok') {
+      if (result.status === 'ok' && IS_ADMIN_SITE && result.user?.role !== 'admin') {
+        // The admin website is for admin accounts only
+        Alert.alert('Admins only', 'This website is for Pointer administrators. Please use the Pointer app.');
+        await signOutLocally(firebaseUser.uid);
+        setConnection('ok');
+      } else if (result.status === 'ok') {
         applyProfile(firebaseUser, result.user);
         setConnection('ok');
         const missingBirthDate = needsBirthDate(result.user);
@@ -1344,7 +1406,9 @@ function MainApp() {
   return (
     <AppFrame offline={connection === 'offline'} onRetry={() => setRetryKey(k => k + 1)}>
         <NavigationContainer ref={navigationRef}>
-          {!isAuthenticated ? (
+          {IS_ADMIN_SITE ? (
+            isAuthenticated ? <AdminTabs /> : <AuthStack />
+          ) : !isAuthenticated ? (
             isGuest ? <ClientTabs /> : <AuthStack />
           ) : userRole === 'admin' ? (
             <AdminTabs />

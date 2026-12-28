@@ -3,7 +3,7 @@ import {
     View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, TextInput, RefreshControl, Platform,
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
+import DateTimePicker, { DateTimePickerAndroid } from '../components/DateTimePickerCompat';
 import { Image } from '../components/CachedImage';
 import { useTheme } from '../context/ThemeContext';
 import { announcementAPI } from '../services/api';

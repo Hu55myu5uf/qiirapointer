@@ -5,7 +5,7 @@ import {
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Location from 'expo-location';
-import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
+import DateTimePicker, { DateTimePickerAndroid } from '../components/DateTimePickerCompat';
 import { Image } from '../components/CachedImage';
 import { useTheme } from '../context/ThemeContext';
 import { eventAPI } from '../services/api';
