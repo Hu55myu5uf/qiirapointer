@@ -27,6 +27,7 @@
       },
       "env": {
         "SENTRY_DISABLE_AUTO_UPLOAD": "true",
+        "ORG_GRADLE_PROJECT_reactNativeArchitectures": "arm64-v8a",
         "EXPO_PUBLIC_SENTRY_DSN": "https://6c03e7b67881bd2838eeb4428c80b8c6@o4512442565853184.ingest.de.sentry.io/4512442587611216",
         "EXPO_PUBLIC_MAPTILER_KEY": "Uh7KeOVWnSHPSxfA5jxe",
         "EXPO_PUBLIC_PUSH_ENABLED": "true",
