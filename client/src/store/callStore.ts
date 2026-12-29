@@ -18,7 +18,29 @@ export interface CallSession {
     durationSeconds?: number;
 }
 
+/** What the call window needs to show a call (the same values the call screen used to get). */
+export interface CallUiParams {
+    callId: string;
+    callType?: 'voice' | 'video';
+    otherUserId?: string;
+    otherUserName?: string;
+    otherUserAvatar?: string;
+    isVerified?: boolean;
+    isAdmin?: boolean;
+    isIncoming?: boolean;
+}
+
 interface CallState {
+    /** The call shown in the call window (full screen or floating), or null */
+    callUi: CallUiParams | null;
+    callView: 'full' | 'mini';
+    showCall: (params: CallUiParams) => void;
+    setCallView: (view: 'full' | 'mini') => void;
+    closeCallUi: () => void;
+    setMediaState: (s: { muted?: boolean; videoOff?: boolean; facing?: string }) => void;
+    setVideoEnabled: (on: boolean) => void;
+    setSpeaker: (on: boolean) => void;
+
     currentCall: CallSession | null;
     incomingCall: CallSession | null;
     isMuted: boolean;
@@ -63,6 +85,23 @@ export const useCallStore = create<CallState>((set, get) => ({
     isFrontCamera: true,
     callDuration: 0,
     isInCall: false,
+    callUi: null,
+    callView: 'full',
+
+    showCall: (params) => {
+        if (!params?.callId) return;
+        // Showing the same call again (e.g. tapped from a notification) just brings it back up
+        set({ callUi: params, callView: 'full' });
+    },
+    setCallView: (view) => set({ callView: view }),
+    closeCallUi: () => set({ callUi: null, callView: 'full' }),
+    setMediaState: ({ muted, videoOff, facing }) => set((state) => ({
+        isMuted: typeof muted === 'boolean' ? muted : state.isMuted,
+        isVideoEnabled: typeof videoOff === 'boolean' ? !videoOff : state.isVideoEnabled,
+        isFrontCamera: facing === 'user' ? true : facing === 'environment' ? false : state.isFrontCamera,
+    })),
+    setVideoEnabled: (on) => set({ isVideoEnabled: on }),
+    setSpeaker: (on) => set({ isSpeaker: on }),
 
     setIncomingCall: (call) => set({ incomingCall: call }),
     setCurrentCall: (call) => set({ currentCall: call, isInCall: Boolean(call) }),

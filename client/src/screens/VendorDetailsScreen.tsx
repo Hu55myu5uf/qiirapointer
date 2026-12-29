@@ -305,7 +305,7 @@ export default function VendorDetailsScreen({ route, navigation }: any) {
                 receiverAvatar: vendor.businessImage || vendor.business_image || '',
                 callType,
             });
-            navigation.navigate('CallScreen', {
+            useCallStore.getState().showCall({
                 callId: call.id,
                 callType,
                 otherUserId: targetId,

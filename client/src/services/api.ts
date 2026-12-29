@@ -423,6 +423,9 @@ export const callAPI = {
         api.get(`/calls/incoming/${userId}`),
     getCallStatus: (callId: string) =>
         api.get(`/calls/${callId}/status`),
+    // Turn a voice call into a video call for both people
+    switchToVideo: (callId: string) =>
+        api.post(`/calls/${callId}/video`),
     answerCall: (callId: string) =>
         api.post(`/calls/${callId}/answer`),
     rejectCall: (callId: string) =>

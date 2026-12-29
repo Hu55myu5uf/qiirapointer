@@ -63,6 +63,7 @@ import { useNotificationStore } from './src/store/notificationStore';
 import { useFonts } from 'expo-font';
 import { Montserrat_900Black } from '@expo-google-fonts/montserrat/900Black';
 import IncomingCallModal from './src/components/IncomingCallModal';
+import CallLayer from './src/components/CallLayer';
 import ThemedAlertModal from './src/components/ThemedAlertModal';
 import ToastHost from './src/components/ToastHost';
 import TermsGate from './src/components/TermsGate';
@@ -77,7 +78,8 @@ import AdminPreviewBanner from './src/components/AdminPreviewBanner';
 import { useCallStore } from './src/store/callStore';
 import { initGlobalAlertPatch } from './src/store/alertStore';
 
-export const navigationRef = createNavigationContainerRef<any>();
+import { navigationRef } from './src/navigation/navigationRef';
+export { navigationRef };
 
 // Chats and calls use the whole screen (no tab bar), like other messaging apps
 const FULL_SCREEN_ROUTES = ['Chat', 'CallScreen', 'Call'];
@@ -1417,6 +1419,8 @@ function MainApp() {
           ) : (
             <ClientTabs />
           )}
+          {/* The call window: full screen or floating, above every screen */}
+          {isAuthenticated && <CallLayer />}
           <IncomingCallModal navigation={navigationRef} />
           <ThemedAlertModal />
           <UploadBanner />

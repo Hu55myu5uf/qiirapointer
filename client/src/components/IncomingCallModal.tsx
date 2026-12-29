@@ -74,8 +74,8 @@ export default function IncomingCallModal({ navigation, onAcceptCall }: Incoming
         await answerIncomingCall();
         if (onAcceptCall) {
             onAcceptCall();
-        } else if (navigation) {
-            navigation.navigate('CallScreen', {
+        } else {
+            useCallStore.getState().showCall({
                 callId: incomingCall.id,
                 callType: incomingCall.callType,
                 otherUserId: incomingCall.callerId,

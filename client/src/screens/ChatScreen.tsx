@@ -323,7 +323,7 @@ export default function ChatScreen({ route, navigation }: any) {
                 receiverAvatar: otherUserImage,
                 callType,
             });
-            navigation.navigate('CallScreen', {
+            useCallStore.getState().showCall({
                 callId: call.id,
                 callType,
                 otherUserId,

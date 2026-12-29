@@ -68,7 +68,7 @@ export default function CallOptionModal({
                 callType,
             });
 
-            navigation.navigate('CallScreen', {
+            useCallStore.getState().showCall({
                 callId: call.id,
                 callType,
                 otherUserId: vendorId,
