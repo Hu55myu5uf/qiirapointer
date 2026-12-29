@@ -49,7 +49,8 @@ export default function ListingsScreen({ navigation, route }: any) {
     const [mapMode, setMapMode] = useState(false);
     const [coords, setCoords] = useState<{ latitude: number; longitude: number } | null>(null);
     // Search and filters slide away while reading the list, back on scrolling up (not on the map)
-    const collapsible = useCollapsibleHeader(!mapMode && !agentId, 'scroll', { belowHeader: true });
+    // On the map the search area floats over it and slides away while moving the map
+    const collapsible = useCollapsibleHeader(!agentId, mapMode ? 'paged' : 'scroll', { belowHeader: true });
     const featuredHomes = useLivePromotions('listings_featured', undefined, !agentId);
     useEffect(() => { collapsible.reset(); }, [mapMode]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -175,7 +176,16 @@ export default function ListingsScreen({ navigation, route }: any) {
             {loading ? (
                 <ActivityIndicator style={{ marginTop: collapsible.height + 40 }} color={colors.primary} />
             ) : mapMode ? (
-                <MapView style={{ flex: 1 }} initialRegion={{ ...region, latitudeDelta: 0.2, longitudeDelta: 0.2 }} showsUserLocation>
+                <View style={{ flex: 1 }}>
+                <MapView
+                    style={{ flex: 1 }}
+                    initialRegion={{ ...region, latitudeDelta: 0.2, longitudeDelta: 0.2 }}
+                    showsUserLocation
+                    topInset={agentId ? undefined : collapsible.overlap}
+                    chromeHidden={collapsible.hidden}
+                    onMoveStart={agentId ? undefined : () => collapsible.setHidden(true)}
+                    onMapTap={agentId ? undefined : () => collapsible.setHidden(false)}
+                >
                     {withPins.map(l => (
                         <Marker key={l.id} coordinate={l.approxLocation} title={priceLabel(l.price, l.pricePeriod)} description={l.title}>
                             <Callout onPress={() => navigation.navigate('ListingDetail', { listingId: l.id })}>
@@ -188,6 +198,14 @@ export default function ListingsScreen({ navigation, route }: any) {
                         </Marker>
                     ))}
                 </MapView>
+                {!agentId && collapsible.hidden ? (
+                    <TouchableOpacity style={styles.mapSearchPill} onPress={() => collapsible.setHidden(false)}
+                        accessibilityRole="button" accessibilityLabel="Show search and filters">
+                        <Ionicons name="search" size={16} color={colors.textPrimary} />
+                        <Text style={styles.mapSearchPillText}>Search</Text>
+                    </TouchableOpacity>
+                ) : null}
+                </View>
             ) : (
                 <FlashList
                     data={listings}
@@ -307,6 +325,13 @@ const getStyles = (colors: any) => StyleSheet.create({
     card: { marginHorizontal: SPACING.md, marginBottom: SPACING.md, backgroundColor: colors.surface, borderRadius: BORDER_RADIUS.lg, borderWidth: 1, borderColor: colors.border, overflow: 'hidden', maxWidth: CONTENT_MAX_WIDTH, width: '100%', alignSelf: 'center' },
     photo: { width: '100%', aspectRatio: 16 / 10, backgroundColor: colors.surfaceLight },
     photoEmpty: { alignItems: 'center', justifyContent: 'center' },
+    mapSearchPill: {
+        position: 'absolute', top: 8, alignSelf: 'center', zIndex: 20, elevation: 6,
+        flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, paddingVertical: 9,
+        borderRadius: 999, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
+        shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 6, shadowOffset: { width: 0, height: 2 },
+    },
+    mapSearchPillText: { fontSize: 14, fontWeight: '800', color: colors.textPrimary },
     purposePill: { position: 'absolute', top: 10, left: 10, backgroundColor: 'rgba(0,0,0,0.65)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
     purposeText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
     countPill: { position: 'absolute', bottom: 10, right: 10, flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(0,0,0,0.65)', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 },

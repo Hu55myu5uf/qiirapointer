@@ -711,6 +711,82 @@ router.patch('/:id/settings', authenticateUser, writeLimiter, async (req: Reques
     }
 });
 
+/**
+ * @route   PUT /api/posts/:id { caption?, price?, category?, tags?, allowDownload?, allowRepost? }
+ * @desc    Edit your own post's text and details (owner or admin). Photos and videos can't be
+ *          changed (delete and post again): likes, comments, reposts and promotions point at them.
+ *          Only people newly @mentioned are notified.
+ */
+router.put('/:id', authenticateUser, writeLimiter, async (req: Request, res: Response) => {
+    try {
+        const id = String(req.params.id);
+        if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) return res.status(404).json({ error: 'Post not found' });
+        const ref = db.collection('posts').doc(id);
+        const doc = await ref.get();
+        if (!doc.exists || doc.data()!.type === 'repost') return res.status(404).json({ error: 'Post not found' });
+        const p = { id: doc.id, ...(doc.data() as any) };
+        const uid = req.user!.uid;
+        if (p.authorId !== uid && p.vendorId !== uid && !req.user!.isAdmin) {
+            return res.status(403).json({ error: 'You can only edit your own posts' });
+        }
+        const b = req.body || {};
+        const isCommunity = p.type === 'community' || p.authorType === 'client';
+        const update: Record<string, any> = {};
+
+        if (b.caption !== undefined) {
+            if (b.caption !== null && (typeof b.caption !== 'string' || b.caption.length > MAX_CAPTION_LENGTH)) {
+                return res.status(400).json({ error: `Captions can be at most ${MAX_CAPTION_LENGTH} characters` });
+            }
+            const caption = str(b.caption, MAX_CAPTION_LENGTH);
+            const hasMedia = Boolean(p.mediaUrl || (Array.isArray(p.mediaUrls) && p.mediaUrls.length));
+            if (!caption && !hasMedia) return res.status(400).json({ error: 'A post without photos or videos needs a message' });
+            update.caption = caption;
+        }
+        if (!isCommunity && b.price !== undefined) {
+            if (b.price === null || b.price === '') update.price = null;
+            else if (Number.isFinite(Number(b.price)) && Number(b.price) >= 0 && Number(b.price) <= 1e12) update.price = Number(b.price);
+            else return res.status(400).json({ error: 'Enter a valid price' });
+        }
+        if (!isCommunity && b.category !== undefined) {
+            const category = str(b.category, 80);
+            if (!category) return res.status(400).json({ error: 'Choose a category' });
+            update.category = category;
+        }
+        if (b.tags !== undefined) {
+            if (!Array.isArray(b.tags) && typeof b.tags !== 'string') return res.status(400).json({ error: 'Invalid tags' });
+            update.tags = (Array.isArray(b.tags) ? b.tags : b.tags.split(','))
+                .map((t: any) => str(String(t), 40).replace(/^#/, '')).filter(Boolean).slice(0, MAX_TAGS);
+        }
+        for (const k of ['allowDownload', 'allowRepost']) {
+            if (b[k] !== undefined) {
+                if (typeof b[k] !== 'boolean') return res.status(400).json({ error: `${k} must be true or false` });
+                update[k] = b[k];
+            }
+        }
+        if (!Object.keys(update).length) return res.status(400).json({ error: 'Nothing to change' });
+
+        const author = await getDisplayProfile(p.authorId || p.vendorId);
+        let fresh: any[] = [];
+        if (update.caption !== undefined && update.caption !== p.caption) {
+            const mentions = update.caption ? await resolveMentions(update.caption, p.authorId || p.vendorId) : [];
+            const before = new Set((Array.isArray(p.mentions) ? p.mentions : []).map((m: any) => m.uid));
+            fresh = mentions.filter(m => !before.has(m.uid));
+            update.mentions = mentions;
+            update.editedAt = new Date().toISOString();
+        } else if (update.price !== undefined || update.category !== undefined || update.tags !== undefined) {
+            update.editedAt = new Date().toISOString();
+        }
+        update.updatedAt = new Date().toISOString();
+        await ref.update(update);
+        if (fresh.length) notifyMentions(fresh, author, { postId: id, text: update.caption }).catch(e => console.warn('Mention note:', e?.message));
+        const saved = { ...p, ...update };
+        res.json({ message: 'Post updated', post: presentPost(saved, uid, new Map([[p.authorId || p.vendorId, author]])) });
+    } catch (error: any) {
+        console.error('Edit post error:', error);
+        res.status(500).json({ error: 'Failed to save the post' });
+    }
+});
+
 /** "X reposted your post": in-app notification + push. Best effort. */
 async function notifyRepost(toUid: string, by: { uid: string; name: string; avatar?: string | null }, postId: string, comment: string) {
     const body = comment ? (comment.length > 140 ? comment.slice(0, 139) + '…' : comment) : 'Tap to see it';

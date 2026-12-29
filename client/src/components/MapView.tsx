@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { MAP_TILES } from '../constants/mapTiles';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Platform } from 'react-native';
 import { WebView } from 'react-native-webview';
@@ -49,6 +49,17 @@ interface MapViewProps {
     };
     showsUserLocation?: boolean;
     showsMyLocationButton?: boolean;
+    /** The user started dragging or zooming (to slide the screen's search bar away) */
+    onMoveStart?: () => void;
+    /** The user tapped an empty spot on the map (to bring it back) */
+    onMapTap?: () => void;
+    /**
+     * Set when the screen's search bar floats over the map: how far down it reaches. The map then
+     * fills the whole area and its tabs and buttons sit below the bar.
+     */
+    topInset?: number;
+    /** Hide the Map / List tabs (while the screen's search bar is slid away) */
+    chromeHidden?: boolean;
 }
 
 const MapView: React.FC<MapViewProps> = ({
@@ -56,8 +67,20 @@ const MapView: React.FC<MapViewProps> = ({
     style,
     initialRegion,
     showsUserLocation = true,
+    onMoveStart,
+    onMapTap,
+    topInset,
+    chromeHidden = false,
 }) => {
     const [viewTab, setViewTab] = useState<'map' | 'cards'>('map');
+    const overlay = topInset !== undefined;
+    const [tabBarHeight, setTabBarHeight] = useState(0);
+    const tabsShown = !(overlay && chromeHidden);
+    // Space the map's own buttons leave at the top
+    const mapTop = overlay ? (topInset || 0) + (tabsShown ? tabBarHeight : 0) : 0;
+    const webRef = useRef<any>(null);
+    const moveRef = useRef(onMoveStart); moveRef.current = onMoveStart;
+    const tapRef = useRef(onMapTap); tapRef.current = onMapTap;
 
     // Extract marker data from children
     const { markers, calloutHandlers } = useMemo(() => {
@@ -94,6 +117,8 @@ const MapView: React.FC<MapViewProps> = ({
     const handleWebViewMessage = (event: any) => {
         try {
             const data = JSON.parse(event.nativeEvent.data);
+            if (data && data.type === 'QIIRA_MAP_MOVE') { moveRef.current?.(); return; }
+            if (data && data.type === 'QIIRA_MAP_TAP') { tapRef.current?.(); return; }
             if (data && data.type === 'QIIRA_MAP_MARKER_CLICK') {
                 const idx = Number(data.index);
                 const handler = calloutHandlers[idx];
@@ -218,6 +243,19 @@ const MapView: React.FC<MapViewProps> = ({
             map.fitBounds(bounds, { padding: [40, 40] });
         }
 
+        // Tell the app when the user moves the map or taps an empty spot (after the first fit)
+        var ready = false;
+        setTimeout(function() { ready = true; }, 1200);
+        function post(type) { if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify({ type: type })); }
+        map.on('dragstart', function() { post('QIIRA_MAP_MOVE'); });
+        map.on('zoomstart', function() { if (ready) post('QIIRA_MAP_MOVE'); });
+        map.on('click', function() { post('QIIRA_MAP_TAP'); });
+        window.__setTopInset = function(px) {
+            var el = document.querySelector('.leaflet-top');
+            if (el) el.style.marginTop = px + 'px';
+            var r = document.querySelector('.leaflet-top.leaflet-right');
+            if (r) r.style.marginTop = px + 'px';
+        };
         function sendMarkerClick(index) {
             var msg = JSON.stringify({ type: 'QIIRA_MAP_MARKER_CLICK', index: index });
             if (window.ReactNativeWebView) {
@@ -229,10 +267,18 @@ const MapView: React.FC<MapViewProps> = ({
 </html>`;
     }, [centerLat, centerLng, markers, initialRegion, showsUserLocation]);
 
+    // Keep the web map's zoom buttons below the search bar
+    useEffect(() => {
+        webRef.current?.injectJavaScript(`window.__setTopInset && window.__setTopInset(${mapTop}); true;`);
+    }, [mapTop]);
+
     return (
-        <View style={[styles.container, style]}>
+        <View style={[styles.container, style, overlay && { borderRadius: 0 }]}>
             {/* View Selector Tabs */}
-            <View style={styles.tabBar}>
+            <View
+                style={[styles.tabBar, overlay && { position: 'absolute', top: topInset || 0, left: 0, right: 0, zIndex: 5, elevation: 3 }, !tabsShown && { display: 'none' }]}
+                onLayout={e => setTabBarHeight(Math.round(e.nativeEvent.layout.height))}
+            >
                 <TouchableOpacity
                     style={[styles.tabButton, viewTab === 'map' && styles.tabButtonActive]}
                     onPress={() => setViewTab('map')}
@@ -258,13 +304,18 @@ const MapView: React.FC<MapViewProps> = ({
                         center={{ latitude: Number(centerLat), longitude: Number(centerLng) }}
                         showsUserLocation={Boolean(initialRegion) && showsUserLocation}
                         onOpen={(i: number) => calloutHandlers[i]?.()}
+                        onMoveStart={onMoveStart}
+                        onMapTap={onMapTap}
+                        topInset={mapTop}
                     />
                 </View>
             ) : viewTab === 'map' ? (
                 <View style={styles.mapFrame}>
                     <WebView
+                        ref={webRef}
                         originWhitelist={['*']}
                         source={{ html: mapHtml }}
+                        onLoadEnd={() => { webRef.current?.injectJavaScript(`window.__setTopInset && window.__setTopInset(${mapTop}); true;`); }}
                         style={styles.webview}
                         onMessage={handleWebViewMessage}
                         javaScriptEnabled={true}
@@ -272,7 +323,7 @@ const MapView: React.FC<MapViewProps> = ({
                     />
                 </View>
             ) : (
-                <ScrollView style={styles.cardsScrollView} contentContainerStyle={styles.cardsContent}>
+                <ScrollView style={styles.cardsScrollView} contentContainerStyle={[styles.cardsContent, overlay && { paddingTop: mapTop + 12 }]}>
                     {children}
                 </ScrollView>
             )}

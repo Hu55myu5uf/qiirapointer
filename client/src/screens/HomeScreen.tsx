@@ -319,7 +319,9 @@ export default function HomeScreen({ navigation }: any) {
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedCategory, setSelectedCategory] = useState('');
     const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
-    const collapsible = useCollapsibleHeader(viewMode === 'list');
+    // List: slides away while scrolling. Map: floats over the map, slides away while moving it.
+    const collapsible = useCollapsibleHeader(true, viewMode === 'map' ? 'paged' : 'scroll');
+    useEffect(() => { collapsible.reset(); }, [viewMode]); // eslint-disable-line react-hooks/exhaustive-deps
     const [userLocation, setUserLocation] = useState<any>(null);
 
     // Filter states
@@ -616,6 +618,10 @@ export default function HomeScreen({ navigation }: any) {
                         initialRegion={userLocation}
                         showsUserLocation={true}
                         showsMyLocationButton={true}
+                        topInset={collapsible.overlap}
+                        chromeHidden={collapsible.hidden}
+                        onMoveStart={() => collapsible.setHidden(true)}
+                        onMapTap={() => collapsible.setHidden(false)}
                     >
                         {vendors.map(
                             (vendor) =>
@@ -652,6 +658,17 @@ export default function HomeScreen({ navigation }: any) {
                                 )
                         )}
                     </MapView>
+                    {collapsible.hidden ? (
+                        <TouchableOpacity
+                            style={[styles.mapSearchPill, { top: insets.top + 8 }]}
+                            onPress={() => collapsible.setHidden(false)}
+                            accessibilityRole="button"
+                            accessibilityLabel="Show search and categories"
+                        >
+                            <Ionicons name="search" size={16} color={colors.textPrimary} />
+                            <Text style={styles.mapSearchPillText}>Search</Text>
+                        </TouchableOpacity>
+                    ) : null}
                 </View>
             ) : vendors.length === 0 ? (
                 <View style={styles.emptyContainer}>
@@ -1024,6 +1041,13 @@ const getStyles = (colors: any, topInset: number = 0) => {
             flex: 1,
             minHeight: 450,
         },
+        mapSearchPill: {
+            position: 'absolute', alignSelf: 'center', zIndex: 20, elevation: 6,
+            flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, paddingVertical: 9,
+            borderRadius: 999, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
+            shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 6, shadowOffset: { width: 0, height: 2 },
+        },
+        mapSearchPillText: { fontSize: 14, fontWeight: '800', color: colors.textPrimary },
         map: {
             width: '100%',
             height: '100%',

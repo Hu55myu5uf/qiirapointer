@@ -265,6 +265,9 @@ export const postAPI = {
     undoRepost: (id: string) => api.delete(`/posts/${id}/repost`),
     /** Owner: allow downloads / reposts */
     updateSettings: (id: string, data: { allowDownload?: boolean; allowRepost?: boolean }) => api.patch(`/posts/${id}/settings`, data),
+    /** Edit your own post's text and details (not its photos or videos) */
+    updatePost: (id: string, data: { caption?: string; price?: number | null; category?: string; tags?: string[]; allowDownload?: boolean; allowRepost?: boolean }) =>
+        api.put(`/posts/${encodeURIComponent(id)}`, data),
     create: (data: any) => api.post('/posts', data),
     likePost: (id: string, userId: string) =>
         api.post(`/posts/${id}/like`, { userId }),
@@ -402,6 +405,10 @@ export const promotionAPI = {
     acceptRequest: (id: string, data: { startAt?: string; price?: number; notes?: string } = {}) =>
         api.post(`/promotions/admin/requests/${encodeURIComponent(id)}/accept`, data),
     declineRequest: (id: string, reason: string) => api.post(`/promotions/admin/requests/${encodeURIComponent(id)}/decline`, { reason }),
+    // A vendor's own: status on their posts and pages, withdraw a request, stop a promotion
+    mine: () => api.get('/promotions/mine'),
+    withdrawRequest: (id: string) => api.delete(`/promotions/requests/${encodeURIComponent(id)}`),
+    stopMine: (id: string) => api.post(`/promotions/mine/${encodeURIComponent(id)}/stop`),
     // Promotional push campaigns ("send now")
     campaigns: () => api.get('/promotions/admin/push'),
     previewCampaign: (audience: any, vendorId?: string) => api.post('/promotions/admin/push/preview', { audience, vendorId }),

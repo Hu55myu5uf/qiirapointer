@@ -14,11 +14,17 @@ export interface MapPin {
     index: number;
 }
 
-export default function GoogleMap({ pins, onOpen, center, showsUserLocation }: {
+export default function GoogleMap({ pins, onOpen, center, showsUserLocation, onMoveStart, onMapTap, topInset = 0 }: {
     pins: MapPin[];
     onOpen: (index: number) => void;
     center: { latitude: number; longitude: number };
     showsUserLocation: boolean;
+    /** The user started dragging or zooming the map */
+    onMoveStart?: () => void;
+    /** The user tapped an empty spot (not a pin) */
+    onMapTap?: () => void;
+    /** Space covered at the top (the screen's search bar), so the map's own buttons sit below it */
+    topInset?: number;
 }) {
     const ref = useRef<NativeMap>(null);
 
@@ -46,6 +52,10 @@ export default function GoogleMap({ pins, onOpen, center, showsUserLocation }: {
                 showsCompass
                 toolbarEnabled={false}
                 onMapReady={fit}
+                mapPadding={{ top: Math.round(topInset), right: 0, bottom: 0, left: 0 }}
+                onPanDrag={onMoveStart ? () => onMoveStart() : undefined}
+                onRegionChange={onMoveStart ? (_r: any, details: any) => { if (details?.isGesture) onMoveStart(); } : undefined}
+                onPress={onMapTap ? (e: any) => { if (e?.nativeEvent?.action !== 'marker-press') onMapTap(); } : undefined}
             >
                 {pins.map(p => (
                     <NativeMarker

@@ -329,6 +329,89 @@ router.post('/requests', authenticateUser, writeLimiter, async (req: Request, re
     } catch (e) { fail(res, e, 'Request promotion'); }
 });
 
+// ------------------------------------------------------------------ a vendor's own promotions
+
+/** Tell every admin (Notifications page). Best effort. */
+async function notifyAdmins(title: string, body: string, key: string) {
+    try {
+        const admins = await db.collection('users').where('role', '==', 'admin').limit(20).get();
+        await Promise.all(admins.docs.map(d => createNotification(d.id, { type: 'system', title, body }, key)));
+    } catch (e: any) { console.warn('Admin note:', e?.message); }
+}
+
+/**
+ * @route   GET /api/promotions/mine
+ * @desc    Your pending requests and your promotions that have not finished, for the status on
+ *          your posts and pages. Dates and state only: no prices or payment details.
+ */
+router.get('/mine', authenticateUser, async (req: Request, res: Response) => {
+    try {
+        const uid = req.user!.uid;
+        const [reqSnap, promoSnap] = await Promise.all([
+            db.collection('promotion_requests').where('vendorId', '==', uid).get(),
+            db.collection('promotions').where('vendorId', '==', uid).get(),
+        ]);
+        const requests = reqSnap.docs.map(d => ({ id: d.id, ...(d.data() as any) })).filter(r => r.status === 'pending')
+            .map(r => ({ kind: 'request', id: r.id, type: r.type, targetId: r.targetId, state: 'requested', days: r.days, createdAt: r.createdAt }));
+        const promotions = promoSnap.docs.map(d => ({ id: d.id, ...(d.data() as any) }))
+            .map(p => ({ p, state: promotionState(p) }))
+            .filter(({ state }) => ['awaiting_payment', 'scheduled', 'live', 'paused'].includes(state))
+            .map(({ p, state }) => ({ kind: 'promotion', id: p.id, type: p.type, targetId: p.targetId || null, placement: p.placement, state, startAt: p.startAt, endAt: p.endAt }));
+        res.json({ items: [...promotions, ...requests] });
+    } catch (e) { fail(res, e, 'Load your promotions'); }
+});
+
+/** @route DELETE /api/promotions/requests/:id — withdraw your own request before it is answered */
+router.delete('/requests/:id', authenticateUser, writeLimiter, async (req: Request, res: Response) => {
+    try {
+        const id = String(req.params.id);
+        need(/^[A-Za-z0-9_-]{1,160}$/.test(id), 'Request not found', 404);
+        const ref = db.collection('promotion_requests').doc(id);
+        const doc = await ref.get();
+        need(doc.exists && doc.data()?.vendorId === req.user!.uid, 'Request not found', 404);
+        need(doc.data()?.status === 'pending', 'This request has already been answered', 409);
+        await ref.delete();
+        res.json({ message: 'Request withdrawn' });
+    } catch (e) { fail(res, e, 'Withdraw request'); }
+});
+
+/**
+ * @route   POST /api/promotions/mine/:id/stop
+ * @desc    Stop your own promotion. Not paid yet: cancelled. Scheduled, running or paused: ends now.
+ *          Admins are told (any refund is their decision, outside the app).
+ */
+router.post('/mine/:id/stop', authenticateUser, writeLimiter, async (req: Request, res: Response) => {
+    try {
+        const id = String(req.params.id);
+        need(/^[A-Za-z0-9_-]{1,160}$/.test(id), 'Promotion not found', 404);
+        const ref = db.collection('promotions').doc(id);
+        const doc = await ref.get();
+        const uid = req.user!.uid;
+        need(doc.exists && doc.data()?.vendorId === uid, 'Promotion not found', 404);
+        const p = { id: doc.id, ...(doc.data() as any) };
+        const state = promotionState(p);
+        need(['awaiting_payment', 'scheduled', 'live', 'paused'].includes(state), 'This promotion has already finished', 409);
+        const now = new Date().toISOString();
+        if (state === 'awaiting_payment') {
+            await ref.update({ status: 'cancelled', cancelReason: 'Cancelled by the vendor', updatedAt: now, log: withLog(p, uid, 'cancelled by the vendor') });
+        } else {
+            await ref.update({
+                endAt: now, ...(p.status === 'paused' ? { status: 'approved' } : {}),
+                updatedAt: now, log: withLog(p, uid, 'stopped by the vendor'),
+            });
+        }
+        invalidatePromotions();
+        const who = (await getDisplayProfile(uid)).name || 'A vendor';
+        const paid = Boolean(p.payment && p.payment.amountNaira > 0);
+        notifyAdmins(
+            state === 'awaiting_payment' ? 'Promotion cancelled by vendor' : 'Promotion stopped by vendor',
+            `${who} ${state === 'awaiting_payment' ? 'cancelled' : 'stopped'} their ${PLACEMENTS[p.placement as Placement]?.label || 'promotion'}.${paid && state !== 'awaiting_payment' ? ' It was paid: decide whether to refund.' : ''}`,
+            `promotion_stop_${p.id}`,
+        );
+        res.json({ message: state === 'awaiting_payment' ? 'Promotion cancelled' : 'Promotion stopped' });
+    } catch (e) { fail(res, e, 'Stop promotion'); }
+});
+
 // ------------------------------------------------------------------ admin
 
 const admin = Router();

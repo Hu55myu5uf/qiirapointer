@@ -58,6 +58,8 @@ import { openChat } from '../navigation/openChat';
 import CategoryLabel from '../components/CategoryLabel';
 import { useMediaComposer } from '../hooks/useMediaComposer';
 import ProfileTabs from '../components/ProfileTabs';
+import EditPostModal from '../components/EditPostModal';
+import { PromotionSheet, useMyPromotions, usePromotionRequestOptions, promotionLabel } from '../components/PromoteRequest';
 
 // Enable Debug Logs for Firebase
 setLogLevel('debug');
@@ -134,6 +136,11 @@ export default function VendorProfileScreen({ navigation }: any) {
     const [activeTab, setActiveTab] = useState<'posts' | 'catalog' | 'about' | 'services' | 'docs'>('posts');
     const [posts, setPosts] = useState<any[]>([]);
     const [postsLoading, setPostsLoading] = useState(false);
+    // Edit a post / promotion status and actions on each post
+    const [editingPost, setEditingPost] = useState<any | null>(null);
+    const [promotingPost, setPromotingPost] = useState<any | null>(null);
+    const myPromotions = useMyPromotions(activeTab === 'posts');
+    const requestOptions = usePromotionRequestOptions();
 
     // Catalog State
     const [catalogItems, setCatalogItems] = useState<any[]>([]);
@@ -935,8 +942,31 @@ export default function VendorProfileScreen({ navigation }: any) {
                                                                 </Text>
                                                             ) : null}
                                                         </View>
-                                                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: SPACING.xs, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 6 }}>
-                                                            <View />
+                                                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: SPACING.xs, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 6, gap: 6 }}>
+                                                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1, flexWrap: 'wrap' }}>
+                                                                <TouchableOpacity
+                                                                    style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4, paddingHorizontal: 8, borderRadius: BORDER_RADIUS.sm, backgroundColor: colors.surfaceLight }}
+                                                                    onPress={() => setEditingPost(post)}
+                                                                    accessibilityRole="button"
+                                                                    accessibilityLabel="Edit post"
+                                                                >
+                                                                    <Ionicons name="create-outline" size={14} color={colors.textPrimary} />
+                                                                    <Text style={{ fontSize: 12, fontWeight: '600', color: colors.textPrimary }}>Edit</Text>
+                                                                </TouchableOpacity>
+                                                                {post.type !== 'community' && (myPromotions.byTarget.get(post.id) || requestOptions?.enabled) ? (
+                                                                    <TouchableOpacity
+                                                                        style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4, paddingHorizontal: 8, borderRadius: BORDER_RADIUS.sm, backgroundColor: colors.surfaceLight, flexShrink: 1 }}
+                                                                        onPress={() => setPromotingPost(post)}
+                                                                        accessibilityRole="button"
+                                                                        accessibilityLabel={promotionLabel(myPromotions.byTarget.get(post.id))}
+                                                                    >
+                                                                        <Ionicons name="megaphone-outline" size={14} color={colors.primary} />
+                                                                        <Text style={{ fontSize: 12, fontWeight: '600', color: colors.primary, flexShrink: 1 }} numberOfLines={1}>
+                                                                            {promotionLabel(myPromotions.byTarget.get(post.id))}
+                                                                        </Text>
+                                                                    </TouchableOpacity>
+                                                                ) : null}
+                                                            </View>
 
                                                             <TouchableOpacity
                                                                 style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4, paddingHorizontal: 8, borderRadius: BORDER_RADIUS.sm, backgroundColor: 'rgba(239, 68, 68, 0.1)' }}
@@ -1689,6 +1719,23 @@ export default function VendorProfileScreen({ navigation }: any) {
                 subtitle="Select your industry or specialized trade"
                 allowSubcategories={true}
             />
+            <EditPostModal
+                post={editingPost}
+                onClose={() => setEditingPost(null)}
+                onSaved={(saved) => {
+                    setPosts(prev => prev.map(p => p.id === saved.id ? { ...p, ...saved } : p));
+                    setEditingPost(null);
+                }}
+            />
+            {promotingPost ? (
+                <PromotionSheet
+                    type={promotingPost.type === 'reel' || promotingPost.type === 'showcase' ? 'showcase' : 'post'}
+                    targetId={promotingPost.id}
+                    item={myPromotions.byTarget.get(promotingPost.id)}
+                    onClose={() => setPromotingPost(null)}
+                    onChanged={myPromotions.refresh}
+                />
+            ) : null}
             {composer.editor}
         </KeyboardAvoidingView>
     );

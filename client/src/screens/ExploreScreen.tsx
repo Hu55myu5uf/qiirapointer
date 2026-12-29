@@ -937,7 +937,7 @@ export default function ExploreScreen({ navigation, route }: any) {
                         {new Date(item.createdAt).toLocaleDateString('en-US', {
                             month: 'short',
                             day: 'numeric',
-                        })}
+                        })}{item.editedAt ? ' · Edited' : ''}
                     </Text>
                 </View>
             </View>
