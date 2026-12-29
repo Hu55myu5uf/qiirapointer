@@ -23,6 +23,7 @@ import legalRoutes from './routes/legal.routes';
 import promotionRoutes from './routes/promotion.routes';
 import announcementRoutes from './routes/announcement.routes';
 import consentRoutes, { consentPages } from './routes/consent.routes';
+import { rateLimiter } from './utils/rateLimiter';
 
 // Express application (no network listener here — see index.ts). Importable by tests.
 const app: Application = express();
@@ -30,12 +31,18 @@ const app: Application = express();
 // Security hardening: hide server framework
 app.disable('x-powered-by');
 
-// Security Headers Middleware
+// Security headers (pages that need more, like the call page, set their own policy too)
 app.use((req: Request, res: Response, next: NextFunction) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
-    res.setHeader('X-XSS-Protection', '1; mode=block');
-    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    // The old browser XSS filter is itself a risk; modern advice is to switch it off
+    res.setHeader('X-XSS-Protection', '0');
+    // Never send our addresses (call links carry a short-lived token) to other sites
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    // Browsers must only ever use HTTPS for this server (Render and Cloudflare serve HTTPS only)
+    if (process.env.NODE_ENV === 'production') res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
     next();
 });
 
@@ -90,6 +97,22 @@ app.get('/health', (req: Request, res: Response) => {
         status: 'healthy',
         message: 'Pointer API is running',
         timestamp: new Date().toISOString()
+    });
+});
+
+/**
+ * The caller's own address as the server sees it (what rate limits use), and whether it matches
+ * the address Cloudflare reports. Shows nothing about anyone else. Used to check the proxy setting.
+ */
+const ipCheckLimiter = rateLimiter(60 * 1000, 10, 'Too many requests.');
+app.get('/health/ip', ipCheckLimiter, (req: Request, res: Response) => {
+    const cf = String(req.headers['cf-connecting-ip'] || '');
+    const forwarded = String(req.headers['x-forwarded-for'] || '').split(',').map(x => x.trim()).filter(Boolean);
+    res.json({
+        ip: req.ip,
+        matchesCloudflare: cf ? cf === req.ip : null,
+        forwardedEntries: forwarded.length,
+        clientIsFirstEntry: forwarded.length ? forwarded[0] === req.ip : null,
     });
 });
 
