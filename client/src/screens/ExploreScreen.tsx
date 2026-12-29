@@ -54,6 +54,7 @@ import { auth } from '../config/firebase';
 import { useAuthStore } from '../store/authStore';
 import { useCartStore } from '../store/cartStore';
 import { openChat } from '../navigation/openChat';
+import { PromoteThis, PromoteType, PromoteTarget } from './AdminPromotionsScreen';
 
 
 // Multi-media carousel component for posts with multiple images
@@ -296,6 +297,8 @@ export default function ExploreScreen({ navigation, route }: any) {
             Alert.alert('Error', e?.response?.data?.error || 'Could not save.');
         }
     };
+    // Admin: "Promote this" on a business post
+    const [promoteItem, setPromoteItem] = useState<{ type: PromoteType; target: PromoteTarget } | null>(null);
     const [reportModalData, setReportModalData] = useState<{
         visible: boolean;
         targetType: 'post' | 'comment' | 'user' | 'vendor';
@@ -757,6 +760,21 @@ export default function ExploreScreen({ navigation, route }: any) {
                             >
                                 <Text style={styles.viewVendorButtonText}>View Store</Text>
                             </TouchableOpacity>
+                        )}
+
+                        {userRole === 'admin' && !isClientPost && item.type !== 'repost' && item.type !== 'community' && (
+                                <TouchableOpacity
+                                    style={{ padding: 6 }}
+                                    onPress={() => setPromoteItem({
+                                        type: item.type === 'reel' || item.type === 'showcase' ? 'showcase' : 'post',
+                                        target: { id: item.id, title: item.caption || '', image: item.thumbnailUrl || item.mediaUrls?.[0] || item.mediaUrl || null },
+                                    })}
+                                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                                    accessibilityRole="button"
+                                    accessibilityLabel="Promote this post"
+                                >
+                                    <Ionicons name="megaphone-outline" size={16} color={colors.primary} />
+                                </TouchableOpacity>
                         )}
 
                         {canDelete && (
@@ -1447,6 +1465,7 @@ export default function ExploreScreen({ navigation, route }: any) {
             />
             <RepostSheet post={repostTarget} onClose={() => setRepostTarget(null)} onChanged={onRepostChanged} />
 
+            {promoteItem ? <PromoteThis type={promoteItem.type} target={promoteItem.target} onClose={() => setPromoteItem(null)} /> : null}
             {reportModalData && (
                 <ReportModal
                     visible={reportModalData.visible}

@@ -26,6 +26,7 @@ import {
     LISTING_PURPOSES, PROPERTY_TYPES, FURNISHED_OPTIONS, AMENITIES, FEE_FIELDS, PRICE_PERIODS,
     labelOf, naira, priceLabel,
 } from '../constants/listings';
+import AdminPromoteButton from '../components/AdminPromoteButton';
 
 function VideoTour({ uri }: { uri: string }) {
     const player = useVideoPlayer(uri, p => { p.loop = false; });
@@ -268,6 +269,7 @@ export default function ListingDetailScreen({ route, navigation }: any) {
                         </View>
                     ) : null}
                 </View>
+                <AdminPromoteButton type="listing" target={{ id: l.id, title: l.title, image: l.photos?.[0] || null }} />
             </ScrollView>
 
             {!isOwner && agent && l.status === 'available' ? (

@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from '../components/CachedImage';
 import CategoryPickerModal from '../components/CategoryPickerModal';
 import { useTheme } from '../context/ThemeContext';
-import { promotionAPI, vendorAPI, postAPI, eventAPI } from '../services/api';
+import { promotionAPI, vendorAPI, postAPI, eventAPI, listingAPI, communityAPI } from '../services/api';
 import { useAuthStore } from '../store/authStore';
 import { toast } from '../store/toastStore';
 import { confirmAction } from '../utils/alert';
@@ -38,14 +38,17 @@ const STATE_LABEL: Record<string, string> = {
     live: 'Live', scheduled: 'Scheduled', awaiting_payment: 'Awaiting payment', paused: 'Paused', ended: 'Ended', cancelled: 'Cancelled',
 };
 
-type PromoType = 'post' | 'showcase' | 'vendor' | 'banner' | 'event';
+export type PromoType = 'post' | 'showcase' | 'vendor' | 'banner' | 'event' | 'listing' | 'community';
 const TYPES: { key: PromoType; label: string; icon: any }[] = [
     { key: 'post', label: 'Post', icon: 'images-outline' },
     { key: 'showcase', label: 'Showcase video', icon: 'play-circle-outline' },
     { key: 'vendor', label: 'Vendor', icon: 'storefront-outline' },
     { key: 'banner', label: 'Banner', icon: 'image-outline' },
     { key: 'event', label: 'Event', icon: 'calendar-outline' },
+    { key: 'listing', label: 'Home', icon: 'home-outline' },
+    { key: 'community', label: 'Community', icon: 'people-circle-outline' },
 ];
+const TYPE_LABEL: Record<string, string> = Object.fromEntries(TYPES.map(t => [t.key, t.label]));
 const DURATIONS = [7, 14, 30];
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -100,7 +103,7 @@ export default function AdminPromotionsScreen({ navigation }: any) {
     const [paying, setPaying] = useState<any | null>(null);
     const [cancelling, setCancelling] = useState<any | null>(null);
     const [openLog, setOpenLog] = useState<string | null>(null);
-    const [section, setSection] = useState<'promotions' | 'push'>('promotions');
+    const [section, setSection] = useState<'promotions' | 'requests' | 'push'>('promotions');
 
     const load = useCallback(async () => {
         try {
@@ -150,13 +153,21 @@ export default function AdminPromotionsScreen({ navigation }: any) {
 
     const sectionSwitch = (
         <View style={styles.segment}>
-            {([['promotions', 'Promotions'], ['push', 'Push campaigns']] as const).map(([key, label]) => (
+            {([['promotions', 'Promotions'], ['requests', 'Requests'], ['push', 'Push campaigns']] as const).map(([key, label]) => (
                 <TouchableOpacity key={key} style={[styles.segmentBtn, section === key && styles.segmentOn]} onPress={() => setSection(key)} accessibilityRole="tab">
                     <Text style={[styles.chipText, section === key && styles.chipTextOn]}>{label}</Text>
                 </TouchableOpacity>
             ))}
         </View>
     );
+
+    if (section === 'requests') {
+        return (
+            <View style={styles.container}>
+                <PromotionRequests header={sectionSwitch} onAccepted={() => { setSection('promotions'); setFilter('awaiting_payment'); load(); }} />
+            </View>
+        );
+    }
 
     if (section === 'push') {
         return (
@@ -312,20 +323,27 @@ function pillStyle(state: string, colors: any) {
 
 // ------------------------------------------------------------------ create
 
-function CreatePromotion({ meta, onClose, onCreated }: { meta: any; onClose: () => void; onCreated: (p: any) => void }) {
+export interface PromoteTarget { id: string; title: string; image?: string | null }
+export type PromoteType = PromoType;
+
+function CreatePromotion({ meta, onClose, onCreated, initial }: {
+    meta: any; onClose: () => void; onCreated: (p: any) => void;
+    /** "Promote this" from an item: the kind and the item are fixed */
+    initial?: { type: PromoType; target: PromoteTarget };
+}) {
     const { colors } = useTheme();
     const styles = useMemo(() => getStyles(colors), [colors]);
     const insets = useSafeAreaInsets();
     const user = useAuthStore(s => s.user);
     const composer = useMediaComposer();
 
-    const [type, setType] = useState<PromoType>('post');
+    const [type, setType] = useState<PromoType>(initial?.type || 'post');
     const placements = (meta.placements || []).filter((pl: any) => pl.types.includes(type));
-    const [placement, setPlacement] = useState<string>('feed');
+    const [placement, setPlacement] = useState<string>(placements[0]?.key || 'feed');
     const pl = (meta.placements || []).find((x: any) => x.key === placement);
 
     const [vendor, setVendor] = useState<any>(null);     // the vendor this is for (and the target for "vendor")
-    const [target, setTarget] = useState<any>(null);     // post or event
+    const [target, setTarget] = useState<any>(initial?.target || null);     // post, event, home or community
     const [category, setCategory] = useState('');
     const [showCategories, setShowCategories] = useState(false);
     const [title, setTitle] = useState('');
@@ -340,7 +358,7 @@ function CreatePromotion({ meta, onClose, onCreated }: { meta: any; onClose: () 
     const [notes, setNotes] = useState('');
     const [saving, setSaving] = useState(false);
 
-    useEffect(() => { setPlacement(placements[0]?.key || ''); setTarget(null); }, [type]); // eslint-disable-line react-hooks/exhaustive-deps
+    useEffect(() => { setPlacement(placements[0]?.key || ''); if (!initial) setTarget(null); }, [type]); // eslint-disable-line react-hooks/exhaustive-deps
     useEffect(() => { if (!priceTouched) setPrice(String(suggestedPrice(pl?.prices, days))); }, [pl, days, priceTouched]);
 
     const end = new Date(start.getTime() + days * DAY);
@@ -358,7 +376,6 @@ function CreatePromotion({ meta, onClose, onCreated }: { meta: any; onClose: () 
         if (!placement || !start) return false;
         if (type === 'banner') return Boolean(title.trim() && bannerUri && (placement !== 'category_banner' || category));
         if (type === 'vendor') return Boolean(vendor);
-        if (type === 'event') return Boolean(target);
         return Boolean(target);
     })();
 
@@ -371,7 +388,7 @@ function CreatePromotion({ meta, onClose, onCreated }: { meta: any; onClose: () 
                 price: Number(price) || 0, notes: notes.trim(),
             };
             if (type === 'vendor') body.targetId = vendor.id || vendor.uid;
-            else if (type === 'post' || type === 'showcase' || type === 'event') body.targetId = target.id;
+            else if (type !== 'banner') body.targetId = target.id;
             if (type === 'banner') {
                 body.title = title.trim();
                 body.imageUrl = await uploadImageViaBackend(bannerUri, 'banner', user?.uid);
@@ -395,15 +412,27 @@ function CreatePromotion({ meta, onClose, onCreated }: { meta: any; onClose: () 
                     <View style={{ width: 26 }} />
                 </View>
                 <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 40 }]} keyboardShouldPersistTaps="handled">
-                    <Text style={styles.label}>1. What is being promoted?</Text>
-                    <View style={styles.wrap}>
-                        {TYPES.map(t => (
-                            <TouchableOpacity key={t.key} style={[styles.chip, type === t.key && styles.chipOn]} onPress={() => setType(t.key)}>
-                                <Ionicons name={t.icon} size={14} color={type === t.key ? '#fff' : colors.textPrimary} />
-                                <Text style={[styles.chipText, type === t.key && styles.chipTextOn]}> {t.label}</Text>
-                            </TouchableOpacity>
-                        ))}
-                    </View>
+                    {initial ? (
+                        <>
+                            <Text style={styles.label}>Promoting this {TYPE_LABEL[initial.type]?.toLowerCase() || 'item'}</Text>
+                            <View style={styles.picked}>
+                                {initial.target.image ? <Image source={{ uri: initial.target.image }} style={styles.avatar} /> : <View style={[styles.avatar, styles.thumbEmpty]} />}
+                                <Text style={[styles.title, { flex: 1 }]} numberOfLines={2}>{initial.target.title || '(no caption)'}</Text>
+                            </View>
+                        </>
+                    ) : (
+                        <>
+                            <Text style={styles.label}>1. What is being promoted?</Text>
+                            <View style={styles.wrap}>
+                                {TYPES.map(t => (
+                                    <TouchableOpacity key={t.key} style={[styles.chip, type === t.key && styles.chipOn]} onPress={() => setType(t.key)}>
+                                        <Ionicons name={t.icon} size={14} color={type === t.key ? '#fff' : colors.textPrimary} />
+                                        <Text style={[styles.chipText, type === t.key && styles.chipTextOn]}> {t.label}</Text>
+                                    </TouchableOpacity>
+                                ))}
+                            </View>
+                        </>
+                    )}
 
                     {placements.length > 1 ? (
                         <>
@@ -418,8 +447,17 @@ function CreatePromotion({ meta, onClose, onCreated }: { meta: any; onClose: () 
                         </>
                     ) : <Text style={styles.muted}>Appears in: {pl?.label}</Text>}
 
-                    {type === 'event' ? (
+                    {initial ? null : type === 'event' ? (
                         <EventPicker selected={target} onSelect={setTarget} />
+                    ) : type === 'listing' ? (
+                        <SearchPicker label="Home" placeholder="Search available homes" selected={target} onSelect={setTarget}
+                            search={async q => ((await listingAPI.list({ q: q || undefined })).data?.listings || []).slice(0, 15)
+                                .map((l: any) => ({ id: l.id, title: l.title, image: l.photos?.[0] || null, sub: [l.area, l.state].filter(Boolean).join(', ') }))} />
+                    ) : type === 'community' ? (
+                        <SearchPicker label="Community" placeholder="Search verified communities" selected={target} onSelect={setTarget}
+                            search={async q => ((await communityAPI.list({ q: q || undefined })).data?.communities || [])
+                                .filter((c: any) => c.isVerified).slice(0, 15)
+                                .map((c: any) => ({ id: c.id, title: c.name, image: c.image || null, sub: `${c.category} · ${c.memberCount} members` }))} />
                     ) : (
                         <>
                             <Text style={styles.label}>{type === 'banner' ? 'Vendor this banner is for (optional)' : 'Vendor'}</Text>
@@ -427,7 +465,7 @@ function CreatePromotion({ meta, onClose, onCreated }: { meta: any; onClose: () 
                         </>
                     )}
 
-                    {(type === 'post' || type === 'showcase') && vendor ? (
+                    {!initial && (type === 'post' || type === 'showcase') && vendor ? (
                         <PostPicker vendorId={vendor.id || vendor.uid} videosOnly={type === 'showcase'} selected={target} onSelect={setTarget} />
                     ) : null}
 
@@ -612,6 +650,177 @@ function EventPicker({ selected, onSelect }: { selected: any; onSelect: (e: any)
                 </>
             )}
         </View>
+    );
+}
+
+/** Pick a home or community by searching for it. */
+function SearchPicker({ label, placeholder, search, selected, onSelect }: {
+    label: string; placeholder: string; selected: any; onSelect: (x: any) => void;
+    search: (q: string) => Promise<{ id: string; title: string; image?: string | null; sub?: string }[]>;
+}) {
+    const { colors } = useTheme();
+    const styles = useMemo(() => getStyles(colors), [colors]);
+    const [q, setQ] = useState('');
+    const [results, setResults] = useState<any[]>([]);
+    const searchRef = React.useRef(search);
+    searchRef.current = search;
+    useEffect(() => {
+        if (selected) return;
+        const t = setTimeout(async () => {
+            try { setResults(await searchRef.current(q.trim())); } catch { setResults([]); }
+        }, 350);
+        return () => clearTimeout(t);
+    }, [q, selected]);
+
+    return (
+        <View style={{ gap: 6 }}>
+            <Text style={styles.label}>{label}</Text>
+            {selected ? (
+                <View style={styles.picked}>
+                    <Text style={[styles.title, { flex: 1 }]} numberOfLines={2}>{selected.title}</Text>
+                    <TouchableOpacity onPress={() => onSelect(null)}><Text style={styles.link}>Change</Text></TouchableOpacity>
+                </View>
+            ) : (
+                <>
+                    <TextInput style={styles.input} value={q} onChangeText={setQ} placeholder={placeholder} placeholderTextColor={colors.textTertiary} />
+                    {results.map(x => (
+                        <TouchableOpacity key={x.id} style={styles.picked} onPress={() => onSelect(x)}>
+                            {x.image ? <Image source={{ uri: x.image }} style={styles.avatar} /> : <View style={[styles.avatar, styles.thumbEmpty]} />}
+                            <View style={{ flex: 1 }}>
+                                <Text style={styles.title} numberOfLines={1}>{x.title}</Text>
+                                {x.sub ? <Text style={styles.muted} numberOfLines={1}>{x.sub}</Text> : null}
+                            </View>
+                        </TouchableOpacity>
+                    ))}
+                </>
+            )}
+        </View>
+    );
+}
+
+/**
+ * Admin shortcut: "Promote this" on a post, video, event, home or community opens the new
+ * promotion form with the item already chosen. Payment is confirmed later in Promotions.
+ */
+export function PromoteThis({ type, target, onClose }: { type: PromoType; target: PromoteTarget; onClose: () => void }) {
+    const [meta, setMeta] = useState<any>(null);
+    useEffect(() => {
+        let live = true;
+        promotionAPI.meta().then(r => live && setMeta(r.data)).catch((e: any) => {
+            toast.error(e?.response?.data?.error || 'Could not open promotions');
+            onClose();
+        });
+        return () => { live = false; };
+    }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!meta) return null;
+    return (
+        <CreatePromotion meta={meta} initial={{ type, target }} onClose={onClose}
+            onCreated={() => { toast.success('Promotion created. Confirm the payment in Promotions when it is paid.'); onClose(); }} />
+    );
+}
+
+// ------------------------------------------------------------------ requests from vendors
+
+function PromotionRequests({ header, onAccepted }: { header: React.ReactNode; onAccepted: () => void }) {
+    const { colors } = useTheme();
+    const styles = useMemo(() => getStyles(colors), [colors]);
+    const [list, setList] = useState<any[] | null>(null);
+    const [enabled, setEnabled] = useState(true);
+    const [busy, setBusy] = useState<string | null>(null);
+    const [declining, setDeclining] = useState<any | null>(null);
+    const [reason, setReason] = useState('');
+
+    const load = useCallback(async () => {
+        try {
+            const res = await promotionAPI.requests('pending');
+            setList(res.data?.requests || []);
+            setEnabled(Boolean(res.data?.enabled));
+        } catch (e: any) {
+            toast.error(e?.response?.data?.error || 'Could not load requests');
+            setList([]);
+        }
+    }, []);
+    useEffect(() => { load(); }, [load]);
+
+    const accept = async (r: any) => {
+        setBusy(r.id);
+        try {
+            await promotionAPI.acceptRequest(r.id);
+            toast.success('Accepted. Email the vendor the price and how to pay, then confirm the payment.');
+            onAccepted();
+        } catch (e: any) {
+            toast.error(e?.response?.data?.error || 'Could not accept');
+        } finally { setBusy(null); }
+    };
+    const decline = async () => {
+        if (!declining) return;
+        setBusy(declining.id);
+        try {
+            await promotionAPI.declineRequest(declining.id, reason.trim());
+            toast.success('Declined. The vendor has been told why.');
+            setDeclining(null); setReason('');
+            load();
+        } catch (e: any) {
+            toast.error(e?.response?.data?.error || 'Could not decline');
+        } finally { setBusy(null); }
+    };
+
+    return (
+        <ScrollView contentContainerStyle={styles.content}>
+            {header}
+            {!enabled ? (
+                <View style={styles.notice}>
+                    <Ionicons name="eye-off-outline" size={18} color={colors.textPrimary} />
+                    <Text style={styles.noticeText}>
+                        Requests are switched off, so vendors don't see the "Promote this" option yet. You can still promote anything yourself.
+                    </Text>
+                </View>
+            ) : null}
+            {list === null ? <ActivityIndicator color={colors.primary} /> : null}
+            {list && !list.length ? (
+                <View style={styles.empty}>
+                    <Ionicons name="mail-open-outline" size={44} color={colors.textTertiary} />
+                    <Text style={styles.muted}>No requests waiting.</Text>
+                </View>
+            ) : null}
+            {(list || []).map(r => (
+                <View key={r.id} style={styles.card}>
+                    <View style={styles.cardRow}>
+                        {r.target?.image ? <Image source={{ uri: r.target.image }} style={styles.thumb} resizeMode="cover" />
+                            : <View style={[styles.thumb, styles.thumbEmpty]}><Ionicons name="megaphone-outline" size={22} color={colors.textTertiary} /></View>}
+                        <View style={{ flex: 1, gap: 2 }}>
+                            <Text style={styles.placement} numberOfLines={1}>{TYPE_LABEL[r.type] || r.type} · {r.placementLabel}</Text>
+                            <Text style={styles.title} numberOfLines={2}>{r.target ? (r.target.title || '(no caption)') : 'The item was deleted'}</Text>
+                            {r.vendorName ? <Text style={styles.muted}>From {r.vendorName}</Text> : null}
+                            <Text style={styles.muted}>{r.days} days · rate card {naira(r.suggestedPrice)} · asked {shortDate(r.createdAt)}</Text>
+                            {r.note ? <Text style={styles.notes} numberOfLines={3}>"{r.note}"</Text> : null}
+                        </View>
+                    </View>
+                    <View style={styles.actions}>
+                        <Action label="Accept" icon="checkmark-circle-outline" color={colors.success} busy={busy === r.id} onPress={() => accept(r)} styles={styles} />
+                        <Action label="Decline" icon="close-circle-outline" color={colors.error} onPress={() => { setReason(''); setDeclining(r); }} styles={styles} />
+                    </View>
+                </View>
+            ))}
+            {declining ? (
+                <Modal visible transparent animationType="fade" onRequestClose={() => setDeclining(null)}>
+                    <KeyboardAvoidingView style={styles.backdrop} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+                        <View style={styles.sheet}>
+                            <Text style={styles.modalTitle}>Decline request</Text>
+                            <TextInput style={[styles.input, { minHeight: 70, textAlignVertical: 'top' }]} value={reason} onChangeText={setReason} multiline maxLength={300}
+                                placeholder="Reason (the vendor will see this)" placeholderTextColor={colors.textTertiary} />
+                            <View style={styles.row}>
+                                <TouchableOpacity style={[styles.btn, styles.ghost]} onPress={() => setDeclining(null)}><Text style={styles.chipText}>Back</Text></TouchableOpacity>
+                                <TouchableOpacity style={[styles.btn, { backgroundColor: colors.error }, (!reason.trim() || busy === declining.id) && { opacity: 0.5 }]}
+                                    disabled={!reason.trim() || busy === declining.id} onPress={decline}>
+                                    {busy === declining.id ? <ActivityIndicator color="#fff" /> : <Text style={styles.btnText}>Decline</Text>}
+                                </TouchableOpacity>
+                            </View>
+                        </View>
+                    </KeyboardAvoidingView>
+                </Modal>
+            ) : null}
+        </ScrollView>
     );
 }
 

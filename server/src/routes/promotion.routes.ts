@@ -11,7 +11,9 @@ import { writeLimiter, rateLimiter } from '../utils/rateLimiter';
 import {
     PLACEMENTS, Placement, PROMOTION_TYPES, PromotionType, SUGGESTED_PRICES, PAYMENT_METHODS, MAX_DAYS,
     promotionState, promotionsEnabled, slotConflicts, withLog, invalidatePromotions, livePromotions, publicPromotion, isLivePromotionId,
+    REQUEST_TYPES, RequestType, REQUEST_PLACEMENT, REQUEST_DAYS, promotionRequestsEnabled,
 } from '../utils/promotions';
+import { createNotification } from '../utils/notifications';
 
 const router = Router();
 
@@ -61,6 +63,20 @@ async function checkTarget(type: PromotionType, placement: Placement, targetId: 
         need(doc.exists && isListed(doc.data()), 'That store is not listed', 404);
         return { vendorId: targetId };
     }
+    if (type === 'listing') {
+        const doc = await db.collection('listings').doc(targetId).get();
+        need(doc.exists, 'That home no longer exists', 404);
+        const l = doc.data() as any;
+        need(l.status === 'available' && Date.parse(l.expiresAt) > Date.now(), 'Only available homes can be featured');
+        return { vendorId: l.ownerId || null };
+    }
+    if (type === 'community') {
+        const doc = await db.collection('communities').doc(targetId).get();
+        need(doc.exists, 'That community no longer exists', 404);
+        const c = doc.data() as any;
+        need(c.status === 'verified', 'Only verified communities can be featured. Verify it first.');
+        return { vendorId: c.ownerId || null };
+    }
     // event
     const doc = await db.collection('events').doc(targetId).get();
     need(doc.exists, 'That event no longer exists', 404);
@@ -97,17 +113,23 @@ async function present(list: any[]) {
     const ids = (coll: string, pick: (p: any) => string | null) =>
         [...new Set(list.map(pick).filter(Boolean) as string[])].map(id => db.collection(coll).doc(id));
     const fetchAll = async (refs: any[]) => new Map((await Promise.all(refs.map(r => r.get()))).filter(d => d.exists).map(d => [d.id, d.data()]));
-    const [posts, events] = await Promise.all([
+    const [posts, events, listings, communities] = await Promise.all([
         fetchAll(ids('posts', p => (p.type === 'post' || p.type === 'showcase') ? p.targetId : null)),
         fetchAll(ids('events', p => p.type === 'event' ? p.targetId : null)),
+        fetchAll(ids('listings', p => p.type === 'listing' ? p.targetId : null)),
+        fetchAll(ids('communities', p => p.type === 'community' ? p.targetId : null)),
     ]);
     const people = await getDisplayProfiles([...new Set(list.map(p => p.vendorId).filter(Boolean))]);
     return list.map(p => {
         const post: any = posts.get(p.targetId);
         const event: any = events.get(p.targetId);
         const who = p.vendorId ? people.get(p.vendorId) : null;
+        const home: any = listings.get(p.targetId);
+        const community: any = communities.get(p.targetId);
         const target = p.type === 'banner' ? { title: p.title, image: p.imageUrl || null }
             : p.type === 'event' ? (event ? { title: event.title, image: usableImage(event.bannerUrl) || null } : null)
+            : p.type === 'listing' ? (home ? { title: home.title, image: usableImage((home.photos || [])[0]) || null } : null)
+            : p.type === 'community' ? (community ? { title: community.name, image: usableImage(community.image) || null } : null)
             : p.type === 'vendor' ? (who ? { title: who.name, image: who.avatar || null } : null)
             : post ? { title: String(post.caption || '').slice(0, 120), image: usableImage(post.thumbnailUrl) || usableImage((post.mediaUrls || [])[0]) || usableImage(post.mediaUrl) || null } : null;
         return {
@@ -131,13 +153,19 @@ async function withItems(list: any[], viewerId?: string) {
     const blocked = new Set(viewerId ? (await getDisplayProfile(viewerId)).blockedUserIds : []);
     const postIds = list.filter(p => p.type === 'post' || p.type === 'showcase').map(p => p.targetId);
     const eventIds = list.filter(p => p.type === 'event').map(p => p.targetId);
-    const [postDocs, eventDocs, vendors] = await Promise.all([
+    const homeIds = list.filter(p => p.type === 'listing').map(p => p.targetId);
+    const communityIds = list.filter(p => p.type === 'community').map(p => p.targetId);
+    const [postDocs, eventDocs, homeDocs, communityDocs, vendors] = await Promise.all([
         Promise.all(postIds.map(id => db.collection('posts').doc(id).get())),
         Promise.all(eventIds.map(id => db.collection('events').doc(id).get())),
+        Promise.all(homeIds.map(id => db.collection('listings').doc(id).get())),
+        Promise.all(communityIds.map(id => db.collection('communities').doc(id).get())),
         list.some(p => p.type === 'vendor') ? getApprovedVendors() : Promise.resolve([] as any[]),
     ]);
     const posts = new Map(postDocs.filter(d => d.exists).map(d => [d.id, { id: d.id, ...(d.data() as any) }]));
     const events = new Map(eventDocs.filter(d => d.exists).map(d => [d.id, { id: d.id, ...(d.data() as any) }]));
+    const homes = new Map(homeDocs.filter(d => d.exists).map(d => [d.id, { id: d.id, ...(d.data() as any) }]));
+    const communities = new Map(communityDocs.filter(d => d.exists).map(d => [d.id, { id: d.id, ...(d.data() as any) }]));
     const people = await getDisplayProfiles([...posts.values()].map((p: any) => p.authorId || p.vendorId));
 
     const out: any[] = [];
@@ -153,6 +181,19 @@ async function withItems(list: any[], viewerId?: string) {
             const e: any = events.get(promo.targetId);
             if (e && e.status === 'approved' && Date.parse(e.endAt) > Date.now()) {
                 item = { id: e.id, title: e.title, bannerUrl: usableImage(e.bannerUrl) || null, startAt: e.startAt, endAt: e.endAt, category: e.category };
+            }
+        } else if (promo.type === 'listing') {
+            const l: any = homes.get(promo.targetId);
+            if (l && l.status === 'available' && Date.parse(l.expiresAt) > Date.now() && !blocked.has(l.ownerId)) {
+                item = {
+                    id: l.id, title: l.title, photo: usableImage((l.photos || [])[0]) || null, price: l.price, pricePeriod: l.pricePeriod,
+                    purpose: l.purpose, area: l.area || '', city: l.city || '', state: l.state || '', bedrooms: l.bedrooms ?? null,
+                };
+            }
+        } else if (promo.type === 'community') {
+            const c: any = communities.get(promo.targetId);
+            if (c && c.status === 'verified' && !blocked.has(c.ownerId)) {
+                item = { id: c.id, name: c.name, image: usableImage(c.image) || null, category: c.category, memberCount: Math.max(0, Number(c.memberCount) || 0) };
             }
         } else {
             item = { title: promo.title, imageUrl: promo.imageUrl };
@@ -209,10 +250,156 @@ router.post('/track', trackLimiter, async (req: Request, res: Response) => {
     } catch (e) { fail(res, e, 'Record promotion views'); }
 });
 
+
+// ------------------------------------------------------------------ requests (vendors and organisers)
+
+const REQUEST_COLLECTION: Record<RequestType, string> = {
+    post: 'posts', showcase: 'posts', event: 'events', listing: 'listings', community: 'communities',
+};
+const isRequestType = (v: unknown): v is RequestType => typeof v === 'string' && (REQUEST_TYPES as readonly string[]).includes(v);
+const requestRef = (type: RequestType, targetId: string) => db.collection('promotion_requests').doc(`${type}_${targetId}`);
+
+/** Suggested price for a number of days, from the rate card. */
+function suggestedPrice(placement: Placement, days: number) {
+    const p = SUGGESTED_PRICES[placement];
+    if (days === 7) return p.days7;
+    if (days === 30) return p.days30;
+    return Math.round((p.days30 / 30) * days);
+}
+
+/** The item a request is for: it must exist, belong to the person asking and suit the promotion. */
+async function checkRequestTarget(type: RequestType, targetId: string, uid: string) {
+    need(/^[A-Za-z0-9_-]{1,128}$/.test(targetId), 'Choose what to promote');
+    const doc = await db.collection(REQUEST_COLLECTION[type]).doc(targetId).get();
+    need(doc.exists, 'That item no longer exists', 404);
+    const d = doc.data() as any;
+    const owner = type === 'post' || type === 'showcase' ? (d.vendorId || d.authorId)
+        : type === 'event' ? d.organiserId : d.ownerId;
+    need(owner && owner === uid, 'You can only ask to promote your own posts and pages', 403);
+    if (type === 'post' || type === 'showcase') {
+        need(d.type !== 'community' && d.type !== 'repost' && d.authorType !== 'client', 'Only business posts can be promoted');
+        if (type === 'showcase') need(d.type === 'reel' || d.type === 'showcase', 'Only Showcase videos can be promoted in Showcase');
+    }
+    if (type === 'event') need(d.status !== 'rejected' && d.status !== 'cancelled', 'This event cannot be promoted');
+    if (type === 'listing') need(d.status !== 'taken' && !(Date.parse(d.expiresAt) <= Date.now()), 'This home is no longer available');
+    if (type === 'community') need(d.status !== 'rejected', 'This community cannot be promoted');
+}
+
+/**
+ * @route   GET /api/promotions/requests/options
+ * @desc    Whether vendors can ask for promotions from the app (switched off for now), the lengths
+ *          on offer and the rate card for each kind of item.
+ */
+router.get('/requests/options', (_req: Request, res: Response) => {
+    const enabled = promotionRequestsEnabled();
+    res.json({
+        enabled,
+        days: enabled ? REQUEST_DAYS : [],
+        prices: enabled ? Object.fromEntries(REQUEST_TYPES.map(t => [t, SUGGESTED_PRICES[REQUEST_PLACEMENT[t]]])) : {},
+    });
+});
+
+/**
+ * @route   POST /api/promotions/requests { type, targetId, days, note? }
+ * @desc    Ask Pointer to promote one of your own items. An admin accepts (and arranges payment
+ *          outside the app) or declines. Refused while requests are switched off.
+ */
+router.post('/requests', authenticateUser, writeLimiter, async (req: Request, res: Response) => {
+    try {
+        need(promotionRequestsEnabled(), 'Promotion requests are not open yet', 403);
+        const b = req.body || {};
+        need(isRequestType(b.type), 'Choose what to promote');
+        const type = b.type as RequestType;
+        const days = Number(b.days);
+        need((REQUEST_DAYS as readonly number[]).includes(days), 'Choose how long to promote it for');
+        const targetId = str(b.targetId, 128);
+        const uid = req.user!.uid;
+        await checkRequestTarget(type, targetId, uid);
+
+        const ref = requestRef(type, targetId);
+        const old = await ref.get();
+        need(!old.exists || old.data()?.status === 'declined', 'You have already asked to promote this', 409);
+        const now = new Date().toISOString();
+        const record = {
+            type, targetId, vendorId: uid, placement: REQUEST_PLACEMENT[type], days,
+            note: str(b.note, 300), status: 'pending', createdAt: now, updatedAt: now,
+        };
+        await ref.set(record);
+        res.status(201).json({ request: { id: ref.id, ...record } });
+    } catch (e) { fail(res, e, 'Request promotion'); }
+});
+
 // ------------------------------------------------------------------ admin
 
 const admin = Router();
 admin.use(authenticateUser, requireAdmin);
+
+/** @route GET /api/promotions/admin/requests?status=pending|accepted|declined|all */
+admin.get('/requests', async (req: Request, res: Response) => {
+    try {
+        const wanted = str(req.query.status, 20) || 'pending';
+        const snap = await db.collection('promotion_requests').orderBy('createdAt', 'desc').limit(300).get();
+        let list = snap.docs.map(d => ({ id: d.id, ...(d.data() as any) }));
+        if (wanted !== 'all') list = list.filter(r => r.status === wanted);
+        const shown = await present(list);
+        res.json({
+            requests: shown.map(r => ({ ...r, state: r.status, suggestedPrice: suggestedPrice(r.placement, r.days) })),
+            enabled: promotionRequestsEnabled(),
+        });
+    } catch (e) { fail(res, e, 'Load requests'); }
+});
+
+async function loadRequest(id: string) {
+    need(/^[A-Za-z0-9_-]{1,160}$/.test(id), 'Request not found', 404);
+    const ref = db.collection('promotion_requests').doc(id);
+    const doc = await ref.get();
+    need(doc.exists, 'Request not found', 404);
+    const r = { id: doc.id, ...(doc.data() as any) };
+    need(r.status === 'pending', 'This request has already been answered', 409);
+    return { ref, r };
+}
+
+/**
+ * @route POST /api/promotions/admin/requests/:id/accept { startAt?, price?, notes? }
+ *        Creates the promotion (awaiting payment) for the days asked; the admin then arranges
+ *        payment outside the app and confirms it as usual.
+ */
+admin.post('/requests/:id/accept', writeLimiter, async (req: Request, res: Response) => {
+    try {
+        const { ref, r } = await loadRequest(String(req.params.id));
+        const by = req.user!.uid;
+        const s = Number.isFinite(ms(req.body?.startAt)) ? Math.max(ms(req.body.startAt), Date.now()) : Date.now();
+        const promotion = await createPromotion({
+            type: r.type, placement: r.placement, targetId: r.targetId,
+            startAt: new Date(s).toISOString(), endAt: new Date(s + r.days * DAY).toISOString(),
+            price: req.body?.price !== undefined ? req.body.price : suggestedPrice(r.placement, r.days),
+            notes: str(req.body?.notes, 1000) || (r.note ? `Request note: ${r.note}` : ''),
+        }, by, 'from a request');
+        await ref.update({ status: 'accepted', promotionId: promotion.id, answeredBy: by, updatedAt: new Date().toISOString() });
+        createNotification(r.vendorId, {
+            type: 'system',
+            title: 'Promotion request accepted',
+            body: 'Pointer will email you the price and how to pay. Your promotion starts once the payment is confirmed.',
+        }, `promotion_request_${r.id}`).catch(() => null);
+        res.json({ promotion });
+    } catch (e) { fail(res, e, 'Accept request'); }
+});
+
+/** @route POST /api/promotions/admin/requests/:id/decline { reason } */
+admin.post('/requests/:id/decline', writeLimiter, async (req: Request, res: Response) => {
+    try {
+        const { ref, r } = await loadRequest(String(req.params.id));
+        const reason = str(req.body?.reason, 300);
+        need(reason, 'Give a reason');
+        await ref.update({ status: 'declined', reason, answeredBy: req.user!.uid, updatedAt: new Date().toISOString() });
+        createNotification(r.vendorId, {
+            type: 'system',
+            title: 'Promotion request declined',
+            body: reason,
+        }, `promotion_request_${r.id}`).catch(() => null);
+        res.json({ message: 'Declined' });
+    } catch (e) { fail(res, e, 'Decline request'); }
+});
 
 /** @route GET /api/promotions/admin/meta — placements, limits, suggested prices, on/off */
 admin.get('/meta', (_req: Request, res: Response) => {
@@ -251,43 +438,46 @@ admin.get('/:id', async (req: Request, res: Response) => {
  * @body  type, placement, targetId?, category?, title?, imageUrl?, link?, startAt, endAt, price?, notes?
  *        Starts as "awaiting payment"; it shows only after the payment is confirmed.
  */
+/** Create a promotion (awaiting payment) from an admin's choices; also used to accept a request. */
+async function createPromotion(b: any, by: string, logNote?: string) {
+    const type = b.type as PromotionType;
+    need(PROMOTION_TYPES.includes(type), 'Choose what kind of promotion this is');
+    need(isPlacement(b.placement), 'Choose where it should appear');
+    const placement = b.placement as Placement;
+    need((PLACEMENTS[placement].types as readonly string[]).includes(type), 'That placement does not suit this kind of promotion');
+    const dates = checkDates(b.startAt, b.endAt);
+    const targetId = str(b.targetId, 200);
+    const { vendorId } = await checkTarget(type, placement, targetId);
+    const category = PLACEMENTS[placement].perCategory ? (str(b.category, 100) || null) : null;
+    if (placement === 'category_banner') need(category, 'Choose the category for this banner');
+    const title = str(b.title, 80);
+    let imageUrl: string | null = null, link: any = null;
+    if (type === 'banner') {
+        imageUrl = usableImage(b.imageUrl) || null;
+        need(imageUrl, 'Upload the banner picture');
+        need(title, 'Give the banner a short title');
+        link = await checkLink(b.link);
+    }
+    const price = Math.max(0, Math.round(Number(b.price) || 0));
+    const now = new Date().toISOString();
+    const record = {
+        type, placement, targetId: type === 'banner' ? null : targetId,
+        vendorId: vendorId || (str(b.vendorId, 200) || null),
+        category, title, imageUrl, link, ...dates,
+        status: 'awaiting_payment', payment: null, price,
+        notes: str(b.notes, 1000),
+        impressions: 0, taps: 0,
+        createdBy: by, createdAt: now, updatedAt: now,
+        log: withLog(null, by, 'created', logNote),
+    };
+    const ref = await db.collection('promotions').add(record);
+    invalidatePromotions();
+    return (await present([{ id: ref.id, ...record }]))[0];
+}
+
 admin.post('/', writeLimiter, async (req: Request, res: Response) => {
     try {
-        const b = req.body || {};
-        const type = b.type as PromotionType;
-        need(PROMOTION_TYPES.includes(type), 'Choose what kind of promotion this is');
-        need(isPlacement(b.placement), 'Choose where it should appear');
-        const placement = b.placement as Placement;
-        need((PLACEMENTS[placement].types as readonly string[]).includes(type), 'That placement does not suit this kind of promotion');
-        const dates = checkDates(b.startAt, b.endAt);
-        const targetId = str(b.targetId, 200);
-        const { vendorId } = await checkTarget(type, placement, targetId);
-        const category = PLACEMENTS[placement].perCategory ? (str(b.category, 100) || null) : null;
-        if (placement === 'category_banner') need(category, 'Choose the category for this banner');
-        const title = str(b.title, 80);
-        let imageUrl: string | null = null, link: any = null;
-        if (type === 'banner') {
-            imageUrl = usableImage(b.imageUrl) || null;
-            need(imageUrl, 'Upload the banner picture');
-            need(title, 'Give the banner a short title');
-            link = await checkLink(b.link);
-        }
-        const price = Math.max(0, Math.round(Number(b.price) || 0));
-        const now = new Date().toISOString();
-        const by = req.user!.uid;
-        const record = {
-            type, placement, targetId: type === 'banner' ? null : targetId,
-            vendorId: vendorId || (str(b.vendorId, 200) || null),
-            category, title, imageUrl, link, ...dates,
-            status: 'awaiting_payment', payment: null, price,
-            notes: str(b.notes, 1000),
-            impressions: 0, taps: 0,
-            createdBy: by, createdAt: now, updatedAt: now,
-            log: withLog(null, by, 'created'),
-        };
-        const ref = await db.collection('promotions').add(record);
-        invalidatePromotions();
-        res.status(201).json({ promotion: (await present([{ id: ref.id, ...record }]))[0] });
+        res.status(201).json({ promotion: await createPromotion(req.body || {}, req.user!.uid) });
     } catch (e) { fail(res, e, 'Create promotion'); }
 });
 

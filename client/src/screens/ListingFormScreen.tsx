@@ -25,6 +25,7 @@ import { SPACING, FONT_SIZES, BORDER_RADIUS, FORM_MAX_WIDTH } from '../constants
 import {
     LISTING_PURPOSES, PROPERTY_TYPES, PRICE_PERIODS, FURNISHED_OPTIONS, AMENITIES, FEE_FIELDS, NIGERIAN_STATES, naira,
 } from '../constants/listings';
+import { PromoteRequestToggle, sendPromotionRequest, NO_PROMOTION, PromoteChoice } from '../components/PromoteRequest';
 
 const MAX_PHOTOS = 15;
 const digits = (s: string) => s.replace(/\D/g, '');
@@ -36,6 +37,8 @@ export default function ListingFormScreen({ route, navigation }: any) {
     const styles = useMemo(() => getStyles(colors), [colors]);
     const user = useAuthStore(s => s.user);
     const editingId: string | undefined = route.params?.listingId;
+    const isAdmin = useAuthStore(s => s.realRole === 'admin');
+    const [promote, setPromote] = useState<PromoteChoice>(NO_PROMOTION);
 
     const [loading, setLoading] = useState(Boolean(editingId));
     const [saving, setSaving] = useState(false);
@@ -155,6 +158,7 @@ export default function ListingFormScreen({ route, navigation }: any) {
                 navigation.goBack();
             } else {
                 const res = await listingAPI.create(body);
+                if (!isAdmin) await sendPromotionRequest('listing', res.data?.listing?.id, promote);
                 navigation.replace('ListingDetail', { listingId: res.data.listing.id });
             }
         } catch (e: any) {
@@ -300,6 +304,8 @@ export default function ListingFormScreen({ route, navigation }: any) {
                 <TextInput style={styles.input} value={availableFrom} onChangeText={setAvailableFrom} maxLength={10} placeholder="YYYY-MM-DD (leave empty if available now)" placeholderTextColor={colors.textTertiary} />
 
                 <Text style={styles.note}>Listings stay visible for 30 days. You can renew, pause or mark them as taken any time.</Text>
+
+                {!editingId && !isAdmin ? <PromoteRequestToggle type="listing" value={promote} onChange={setPromote} /> : null}
 
                 <TouchableOpacity style={[styles.saveButton, saving && { opacity: 0.6 }]} onPress={save} disabled={saving} accessibilityRole="button">
                     {saving ? <ActivityIndicator color={colors.textInverse} /> : <Text style={styles.saveText}>{editingId ? 'Save changes' : 'Publish listing'}</Text>}

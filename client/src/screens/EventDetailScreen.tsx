@@ -20,6 +20,7 @@ import { openDirections } from '../utils/profileTiles';
 import { SPACING, FONT_SIZES, BORDER_RADIUS, CONTENT_MAX_WIDTH } from '../constants/theme';
 import { NIGERIAN_STATES } from '../constants/listings';
 import { eventWhen, modeLabel, ticketKindLabel, categoryIcon, GENDERS, AGE_BRACKETS } from '../constants/events';
+import AdminPromoteButton from '../components/AdminPromoteButton';
 
 /** One event: details, tickets and registration. Organisers get a Manage button. */
 export default function EventDetailScreen({ navigation, route }: any) {
@@ -171,6 +172,7 @@ export default function EventDetailScreen({ navigation, route }: any) {
                         ) : null}
                     </View>
                 </View>
+                <AdminPromoteButton type="event" target={{ id: event.id, title: event.title, image: event.bannerUrl || null }} />
             </ScrollView>
 
             {/* Bottom action */}

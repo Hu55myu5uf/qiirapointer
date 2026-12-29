@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, useWindowDimensions } from 'react-native';
 import { Image } from './CachedImage';
 import { useTheme } from '../context/ThemeContext';
-import { SponsoredTag, trackTap } from './Sponsored';
+import { SponsoredTag, trackTap, trackSeen } from './Sponsored';
 import { CONTENT_MAX_WIDTH, SPACING } from '../constants/theme';
 
 /** Where tapping a banner goes: a store or an event, or nowhere. */
@@ -74,6 +75,53 @@ export function FeaturedVendorsRow({ promos, navigation }: { promos: any[]; navi
                             <View style={{ padding: 8, gap: 3 }}>
                                 <Text style={styles.vendorName} numberOfLines={1}>{v.businessName}</Text>
                                 <Text style={styles.vendorCat} numberOfLines={1}>{String(v.category || '').split(' - ')[0]}</Text>
+                                <SponsoredTag promo={p} />
+                            </View>
+                        </TouchableOpacity>
+                    );
+                })}
+            </ScrollView>
+        </View>
+    );
+}
+
+const naira = (n: number) => `₦${Math.round(Number(n) || 0).toLocaleString('en-NG')}`;
+
+/**
+ * "Featured homes" / "Featured communities": a row of paid highlights above the list.
+ * Draws nothing when there are none (always, while promotions are switched off).
+ */
+export function FeaturedRow({ kind, promos, navigation }: { kind: 'listing' | 'community'; promos: any[]; navigation: any }) {
+    const { colors } = useTheme();
+    const styles = useMemo(() => getStyles(colors), [colors]);
+    useEffect(() => { promos.forEach(p => trackSeen(p.id)); }, [promos]);
+    if (!promos.length) return null;
+    return (
+        <View style={{ gap: 6, marginBottom: SPACING.sm, paddingHorizontal: SPACING.md }}>
+            <Text style={styles.section}>{kind === 'listing' ? 'Featured homes' : 'Featured communities'}</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingRight: SPACING.md }}>
+                {promos.map(p => {
+                    const it = p.item || {};
+                    const image = kind === 'listing' ? it.photo : it.image;
+                    const name = kind === 'listing' ? it.title : it.name;
+                    const sub = kind === 'listing'
+                        ? [it.price ? `${naira(it.price)}${it.pricePeriod && it.pricePeriod !== 'once' ? `/${it.pricePeriod}` : ''}` : '', it.area || it.city || it.state].filter(Boolean).join(' · ')
+                        : `${it.category || ''} · ${it.memberCount || 0} members`;
+                    const open = () => {
+                        trackTap(p.id);
+                        if (kind === 'listing') navigation.navigate('ListingDetail', { listingId: it.id });
+                        else navigation.navigate('CommunityDetail', { communityId: it.id, name: it.name });
+                    };
+                    return (
+                        <TouchableOpacity key={p.id} style={styles.vendorCard} activeOpacity={0.85} onPress={open} accessibilityRole="button"
+                            accessibilityLabel={`Featured: ${name}`}>
+                            {image ? <Image source={{ uri: image }} style={styles.vendorImg} resizeMode="cover" />
+                                : <View style={[styles.vendorImg, { backgroundColor: colors.surfaceLight, alignItems: 'center', justifyContent: 'center' }]}>
+                                    <Ionicons name={kind === 'listing' ? 'home-outline' : 'people-circle-outline'} size={28} color={colors.textTertiary} />
+                                </View>}
+                            <View style={{ padding: 8, gap: 3 }}>
+                                <Text style={styles.vendorName} numberOfLines={1}>{name}</Text>
+                                <Text style={styles.vendorCat} numberOfLines={1}>{sub}</Text>
                                 <SponsoredTag promo={p} />
                             </View>
                         </TouchableOpacity>

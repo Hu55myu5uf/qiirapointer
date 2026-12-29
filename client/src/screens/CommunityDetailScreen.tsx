@@ -20,6 +20,7 @@ import { MentionSuggestions } from '../components/Mentions';
 import { SPACING, FONT_SIZES, BORDER_RADIUS, CONTENT_MAX_WIDTH } from '../constants/theme';
 import { categoryIconOf } from '../constants/categories';
 import { PLACEHOLDER_AVATARS } from '../assets';
+import AdminPromoteButton from '../components/AdminPromoteButton';
 
 type Person = { uid: string; name: string; avatar: string; username?: string | null; isVerified?: boolean; role?: string };
 
@@ -286,6 +287,7 @@ export default function CommunityDetailScreen({ route, navigation }: any) {
                         ))
                     ) : null}
                 </View>
+                <AdminPromoteButton type="community" target={{ id: c.id, title: c.name, image: c.image || null }} />
             </ScrollView>
 
             {/* Invite by @username */}

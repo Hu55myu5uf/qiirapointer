@@ -36,6 +36,7 @@ import { filterStyle, hasFilter } from '../utils/filters';
 import FilterTint from '../components/FilterTint';
 import { bakeImageFilter, FILTERS_AVAILABLE } from '../utils/bakeFilter';
 import TextOverlays from '../components/TextOverlays';
+import { PromoteRequestToggle, sendPromotionRequest, NO_PROMOTION, PromoteChoice } from '../components/PromoteRequest';
 
 const CATEGORIES = POPULAR_CATEGORIES.filter(c => c !== 'All');
 
@@ -62,6 +63,9 @@ export default function CreatePostScreen({ navigation }: any) {
     const [loading] = useState<boolean>(false);
     const [allowDownload, setAllowDownload] = useState(true);
     const [allowRepost, setAllowRepost] = useState(true);
+    // Ask Pointer to promote it (shows only when requests are switched on)
+    const [promote, setPromote] = useState<PromoteChoice>(NO_PROMOTION);
+    const onlyVideos = mediaItems.length > 0 ? mediaItems.every(m => m.type === 'video') : postType === 'reels';
     // "Aa" text and voice-over on each photo / video
     const creative = useCreativeTools(setMediaItems);
     const startUpload = useUploadStore(st => st.start);
@@ -148,6 +152,7 @@ export default function CreatePostScreen({ navigation }: any) {
         }
 
         const items = [...mediaItems];
+        const promoteChoice = isVendor && !isAdmin ? promote : NO_PROMOTION;
         const postCaption = caption.trim() || 'New product arrival';
         const postPrice = parsedPriceNumber;
         const postCategory = category;
@@ -181,7 +186,7 @@ export default function CreatePostScreen({ navigation }: any) {
                 : null;
             const thumbnailData = coverFiltered || (edits?.coverUri ? await imageFileAsDataUri(edits.coverUri).catch(() => undefined) : undefined);
 
-            await postAPI.createPost({
+            const created = await postAPI.createPost({
                 vendorId,
                 type: resolvedType,
                 caption: postCaption,
@@ -199,6 +204,7 @@ export default function CreatePostScreen({ navigation }: any) {
                     ...(thumbnailData ? { thumbnailData } : {}),
                 } : { thumbnailUrl: allUrls[0] }),
             });
+            await sendPromotionRequest(resolvedType === 'reel' ? 'showcase' : 'post', created?.data?.post?.id, promoteChoice);
         }, thumb, 'Posted');
 
         navigation.goBack();
@@ -528,6 +534,12 @@ export default function CreatePostScreen({ navigation }: any) {
                         <Switch value={allowRepost} onValueChange={setAllowRepost} trackColor={{ false: colors.border, true: colors.primaryLight }} thumbColor={allowRepost ? colors.primary : colors.surface} />
                     </View>
                 </View>
+
+                {isVendor && !isAdmin ? (
+                    <View style={styles.inputGroup}>
+                        <PromoteRequestToggle type={onlyVideos ? 'showcase' : 'post'} value={promote} onChange={setPromote} />
+                    </View>
+                ) : null}
 
                 {/* Bottom spacer */}
                 <View style={{ height: 40 }} />

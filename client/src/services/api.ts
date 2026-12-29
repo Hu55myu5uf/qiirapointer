@@ -395,6 +395,13 @@ export const promotionAPI = {
     resume: (id: string) => api.post(`/promotions/admin/${encodeURIComponent(id)}/resume`),
     end: (id: string) => api.post(`/promotions/admin/${encodeURIComponent(id)}/end`),
     cancel: (id: string, reason: string) => api.post(`/promotions/admin/${encodeURIComponent(id)}/cancel`, { reason }),
+    // Requests from vendors and organisers (switched off on the server for now)
+    requestOptions: () => api.get('/promotions/requests/options'),
+    request: (data: { type: string; targetId: string; days: number; note?: string }) => api.post('/promotions/requests', data),
+    requests: (status: string = 'pending') => api.get('/promotions/admin/requests', { params: { status } }),
+    acceptRequest: (id: string, data: { startAt?: string; price?: number; notes?: string } = {}) =>
+        api.post(`/promotions/admin/requests/${encodeURIComponent(id)}/accept`, data),
+    declineRequest: (id: string, reason: string) => api.post(`/promotions/admin/requests/${encodeURIComponent(id)}/decline`, { reason }),
     // Promotional push campaigns ("send now")
     campaigns: () => api.get('/promotions/admin/push'),
     previewCampaign: (audience: any, vendorId?: string) => api.post('/promotions/admin/push/preview', { audience, vendorId }),

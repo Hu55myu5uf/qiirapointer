@@ -26,6 +26,8 @@ import {
     LISTING_PURPOSES, PROPERTY_TYPES, FURNISHED_OPTIONS, NIGERIAN_STATES,
     labelOf, priceLabel,
 } from '../constants/listings';
+import { FeaturedRow } from '../components/PromotedSections';
+import { useLivePromotions } from '../components/Sponsored';
 
 type Filters = { purpose: string; type: string; state: string; minPrice: string; maxPrice: string; bedrooms: string; furnished: string; nearMe: boolean };
 const EMPTY: Filters = { purpose: '', type: '', state: '', minPrice: '', maxPrice: '', bedrooms: '', furnished: '', nearMe: false };
@@ -48,6 +50,7 @@ export default function ListingsScreen({ navigation, route }: any) {
     const [coords, setCoords] = useState<{ latitude: number; longitude: number } | null>(null);
     // Search and filters slide away while reading the list, back on scrolling up (not on the map)
     const collapsible = useCollapsibleHeader(!mapMode && !agentId, 'scroll', { belowHeader: true });
+    const featuredHomes = useLivePromotions('listings_featured', undefined, !agentId);
     useEffect(() => { collapsible.reset(); }, [mapMode]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const load = useCallback(async () => {
@@ -190,6 +193,7 @@ export default function ListingsScreen({ navigation, route }: any) {
                     data={listings}
                     keyExtractor={l => l.id}
                     renderItem={renderCard}
+                    ListHeaderComponent={featuredHomes.length ? <FeaturedRow kind="listing" promos={featuredHomes} navigation={navigation} /> : null}
                     refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} progressViewOffset={collapsible.height} colors={[colors.primary]} tintColor={colors.primary} />}
                     contentContainerStyle={{ paddingBottom: 100, paddingTop: collapsible.height + SPACING.sm }}
                     onScroll={collapsible.onScroll}

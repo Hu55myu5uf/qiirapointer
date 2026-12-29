@@ -16,6 +16,7 @@ import { useMediaComposer } from '../hooks/useMediaComposer';
 import { SPACING, FONT_SIZES, CONTENT_MAX_WIDTH } from '../constants/theme';
 import { NIGERIAN_STATES } from '../constants/listings';
 import { EVENT_CATEGORIES, EVENT_MODES, TICKET_KINDS, localDateTimeLabel } from '../constants/events';
+import { PromoteRequestToggle, sendPromotionRequest, NO_PROMOTION, PromoteChoice } from '../components/PromoteRequest';
 
 type TicketDraft = { id?: string; kind: string; name: string; quantity: string; groupSize: string; conditions: string; sold?: number };
 const newTicket = (): TicketDraft => ({ kind: 'free', name: 'Free registration', quantity: '100', groupSize: '', conditions: '' });
@@ -30,7 +31,9 @@ export default function EventFormScreen({ navigation, route }: any) {
     const { colors } = useTheme();
     const styles = useMemo(() => getStyles(colors), [colors]);
     const user = useAuthStore(s => s.user);
+    const isAdmin = useAuthStore(s => s.realRole === 'admin');
     const composer = useMediaComposer();
+    const [promote, setPromote] = useState<PromoteChoice>(NO_PROMOTION);
 
     const inAWeek = new Date(Date.now() + 7 * 86400000); inAWeek.setHours(17, 0, 0, 0);
     const [banner, setBanner] = useState('');
@@ -139,6 +142,7 @@ export default function EventFormScreen({ navigation, route }: any) {
             };
             const res = editingId ? await eventAPI.update(editingId, body) : await eventAPI.create(body);
             const ev = res.data?.event;
+            if (!editingId && !isAdmin) await sendPromotionRequest('event', ev?.id, promote);
             if (!editingId && ev?.status === 'pending') {
                 Alert.alert('Sent for review', 'The Pointer team checks new events, usually within a day. We will notify you when it is live.', [
                     { text: 'OK', onPress: () => navigation.replace('EventManage', { eventId: ev.id }) },
@@ -257,6 +261,8 @@ export default function EventFormScreen({ navigation, route }: any) {
                 {input('Phone', contactPhone, setContactPhone, { keyboardType: 'phone-pad' })}
                 {input('Email', contactEmail, setContactEmail, { keyboardType: 'email-address', autoCapitalize: 'none' })}
                 {SOCIALS.map(sx => <View key={sx.key}>{input(`${sx.label} link`, socials[sx.key] || '', v => setSocials(o => ({ ...o, [sx.key]: v })), { placeholder: 'https://', autoCapitalize: 'none', keyboardType: 'url' })}</View>)}
+
+                {!editingId && !isAdmin ? <PromoteRequestToggle type="event" value={promote} onChange={setPromote} /> : null}
 
                 <TouchableOpacity style={[styles.primary, saving && { opacity: 0.6 }]} onPress={save} disabled={saving} accessibilityRole="button">
                     {saving ? <ActivityIndicator color={colors.textInverse} /> : <Text style={styles.primaryText}>{editingId ? 'Save changes' : 'Send for review'}</Text>}

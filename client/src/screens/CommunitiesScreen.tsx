@@ -24,6 +24,9 @@ import { uploadImageViaBackend } from '../utils/backendUpload';
 import { SPACING, FONT_SIZES, BORDER_RADIUS, CONTENT_MAX_WIDTH } from '../constants/theme';
 import { useMediaComposer } from '../hooks/useMediaComposer';
 import { POPULAR_CATEGORIES, categoryIconOf } from '../constants/categories';
+import { FeaturedRow } from '../components/PromotedSections';
+import { useLivePromotions } from '../components/Sponsored';
+import { PromoteRequestToggle, sendPromotionRequest, NO_PROMOTION, PromoteChoice } from '../components/PromoteRequest';
 
 type Community = {
     id: string;
@@ -58,6 +61,7 @@ export default function CommunitiesScreen({ navigation }: any) {
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [createOpen, setCreateOpen] = useState(false);
+    const featured = useLivePromotions('communities_featured');
 
     const load = useCallback(async () => {
         try {
@@ -168,6 +172,7 @@ export default function CommunitiesScreen({ navigation }: any) {
                     keyExtractor={(item: any) => ('header' in item ? `h-${item.header}` : item.id)}
                     getItemType={(item: any) => ('header' in item ? 'header' : 'row')}
                     renderItem={renderItem}
+                    ListHeaderComponent={tab === 'browse' && featured.length ? <View style={{ paddingTop: SPACING.sm }}><FeaturedRow kind="community" promos={featured} navigation={navigation} /></View> : null}
                     refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} colors={[colors.primary]} tintColor={colors.primary} />}
                     contentContainerStyle={{ paddingBottom: 100 }}
                     ListEmptyComponent={
@@ -210,6 +215,7 @@ function CreateCommunityModal({ visible, onClose, onCreated }: { visible: boolea
     const [description, setDescription] = useState('');
     const [image, setImage] = useState('');
     const [saving, setSaving] = useState(false);
+    const [promote, setPromote] = useState<PromoteChoice>(NO_PROMOTION);
 
     // Community picture: system photo picker / camera → square crop
     const composer = useMediaComposer();
@@ -222,7 +228,8 @@ function CreateCommunityModal({ visible, onClose, onCreated }: { visible: boolea
             let imageUrl = '';
             if (image) imageUrl = await uploadImageViaBackend(image, 'post', user?.uid);
             const res = await communityAPI.create({ name: name.trim(), description: description.trim(), image: imageUrl || undefined });
-            setName(''); setDescription(''); setImage('');
+            await sendPromotionRequest('community', res.data?.community?.id, promote);
+            setName(''); setDescription(''); setImage(''); setPromote(NO_PROMOTION);
             onCreated(res.data.community);
         } catch (e: any) {
             Alert.alert('Could not create', e?.response?.data?.error || 'Please try again.');
@@ -256,6 +263,9 @@ function CreateCommunityModal({ visible, onClose, onCreated }: { visible: boolea
                     <TextInput style={styles.input} value={name} onChangeText={setName} maxLength={60} placeholder="e.g. Lagos Bakers Network" placeholderTextColor={colors.textTertiary} />
                     <Text style={styles.label}>About</Text>
                     <TextInput style={[styles.input, { minHeight: 90, textAlignVertical: 'top' }]} value={description} onChangeText={setDescription} maxLength={500} multiline placeholder="What is this community for?" placeholderTextColor={colors.textTertiary} />
+                    <View style={{ marginTop: SPACING.sm }}>
+                        <PromoteRequestToggle type="community" value={promote} onChange={setPromote} />
+                    </View>
                     <TouchableOpacity style={[styles.primaryButton, saving && { opacity: 0.6 }]} onPress={create} disabled={saving} accessibilityRole="button">
                         {saving ? <ActivityIndicator color={colors.textInverse} /> : <Text style={styles.primaryButtonText}>Create community</Text>}
                     </TouchableOpacity>

@@ -11,7 +11,8 @@ import ReportModal from './ReportModal';
  * server, the lists are empty and nothing here shows.
  */
 
-export type Placement = 'feed' | 'showcase' | 'explore_top' | 'featured_vendors' | 'home_banner' | 'category_banner' | 'events_featured';
+export type Placement = 'feed' | 'showcase' | 'explore_top' | 'featured_vendors' | 'home_banner' | 'category_banner' | 'events_featured'
+    | 'listings_featured' | 'communities_featured';
 
 // --- Views and taps for the vendor's report: each counted once per app session, sent in batches ---
 

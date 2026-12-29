@@ -5,7 +5,7 @@ import { db } from '../config/firebase';
  * Payments only ever go to Pointer (no user-to-user money).
  *
  * Stored in `promotions/{id}`:
- *   type        post | showcase | vendor | banner | event
+ *   type        post | showcase | vendor | banner | event | listing (a home) | community
  *   placement   where it appears (see PLACEMENTS)
  *   targetId    the promoted post / vendor / event (null for banners)
  *   vendorId    who it is for (the paying vendor or organiser), if any
@@ -22,7 +22,7 @@ import { db } from '../config/firebase';
  * depends on a timer running (the server may be asleep on the free plan).
  */
 
-export const PROMOTION_TYPES = ['post', 'showcase', 'vendor', 'banner', 'event'] as const;
+export const PROMOTION_TYPES = ['post', 'showcase', 'vendor', 'banner', 'event', 'listing', 'community'] as const;
 export type PromotionType = typeof PROMOTION_TYPES[number];
 
 export const PLACEMENTS = {
@@ -33,6 +33,8 @@ export const PLACEMENTS = {
     home_banner: { label: 'Home banner', types: ['banner'], limit: 3, perCategory: false },
     category_banner: { label: 'Category banner', types: ['banner'], limit: 3, perCategory: true },
     events_featured: { label: 'Featured events', types: ['event'], limit: 6, perCategory: false },
+    listings_featured: { label: 'Featured homes', types: ['listing'], limit: 6, perCategory: false },
+    communities_featured: { label: 'Featured communities', types: ['community'], limit: 6, perCategory: false },
 } as const;
 export type Placement = keyof typeof PLACEMENTS;
 
@@ -48,7 +50,26 @@ export const SUGGESTED_PRICES: Record<Placement, { days7: number; days30: number
     home_banner: { days7: 5000, days30: 15000 },
     category_banner: { days7: 3500, days30: 10000 },
     events_featured: { days7: 3000, days30: 8000 },
+    listings_featured: { days7: 3000, days30: 8000 },
+    communities_featured: { days7: 3000, days30: 8000 },
 };
+
+/**
+ * Requests: a vendor or organiser asks Pointer to promote something they just posted. Switched
+ * off (PROMOTION_REQUESTS_ENABLED=yes switches it on): selling promotions inside the app needs
+ * Google Play's billing or its external-payments programme first. Admins can always promote
+ * anything themselves.
+ *
+ * Stored in `promotion_requests/{type}_{targetId}`: type, targetId, vendorId, placement, days,
+ * note, status pending|accepted|declined, promotionId (when accepted), reason (when declined).
+ */
+export const REQUEST_TYPES = ['post', 'showcase', 'event', 'listing', 'community'] as const;
+export type RequestType = typeof REQUEST_TYPES[number];
+export const REQUEST_PLACEMENT: Record<RequestType, Placement> = {
+    post: 'feed', showcase: 'showcase', event: 'events_featured', listing: 'listings_featured', community: 'communities_featured',
+};
+export const REQUEST_DAYS = [7, 30] as const;
+export const promotionRequestsEnabled = () => (process.env.PROMOTION_REQUESTS_ENABLED || '').trim().toLowerCase() === 'yes';
 
 export const PAYMENT_METHODS = ['bank_transfer', 'complimentary'] as const; // paystack is recorded by the server itself
 export const STORED_STATUSES = ['awaiting_payment', 'approved', 'paused', 'cancelled'] as const;
