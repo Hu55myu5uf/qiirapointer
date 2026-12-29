@@ -113,6 +113,12 @@ function ActiveCall({ params }: { params: CallUiParams }) {
     const [remoteVideoOff, setRemoteVideoOff] = useState(false);
     const [dockHeight, setDockHeight] = useState(96);
     const isVideoCall = callType === 'video';
+    // Floating over other apps (Android picture-in-picture): the whole app window becomes tiny,
+    // so only the other person's video is shown, without buttons
+    const inPip = isVideoCall && win.width < 300 && win.height < 600;
+    const inPipRef = useRef(inPip);
+    inPipRef.current = inPip;
+    const showMini = isMini && !inPip;
 
     // Messages to the call page
     const post = useCallback((msg: Record<string, any>) => {
@@ -251,6 +257,25 @@ function ActiveCall({ params }: { params: CallUiParams }) {
         }, byMe ? 350 : 1500);
     }, [otherUserId, otherUserName, otherUserAvatar, post]);
 
+    // Ongoing-call notification: keeps the call running in the background or with the screen off.
+    // Started once the microphone (and camera) are allowed, as Android requires.
+    useEffect(() => {
+        if (!mediaReady) return;
+        callAudio.startService(
+            `Call with ${otherUserName}`,
+            isVideoCall ? 'Video call · tap to return' : 'Voice call · tap to return',
+            isVideoCall,
+        );
+    }, [mediaReady, isVideoCall]);
+    useEffect(() => () => callAudio.stopService(), []);
+    // "Hang up" in that notification
+    useEffect(() => callAudio.onHangup(() => finish(true)), [finish]);
+
+    // Video calls may float over other apps once connected (Android 12+ does it on Home by itself)
+    const pipAllowed = isVideoCall && callStatus === 'connected' && callAudio.pipSupported();
+    useEffect(() => { callAudio.setPip(pipAllowed, 9, 16); }, [pipAllowed]);
+    useEffect(() => () => callAudio.setPip(false), []);
+
     // Live call status (answered / ended / switched to video by the other person)
     useEffect(() => {
         if (!callId) return;
@@ -335,9 +360,9 @@ function ActiveCall({ params }: { params: CallUiParams }) {
 
     const sendLayout = () => {
         post({ action: 'LAYOUT', bottom: Math.round(dockHeight + insets.bottom + 12), top: Math.round(insets.top + 130) });
-        post({ action: 'MINI', on: useCallStore.getState().callView === 'mini' });
+        post({ action: 'MINI', on: useCallStore.getState().callView === 'mini' || inPipRef.current });
     };
-    useEffect(() => { sendLayout(); }, [dockHeight, insets.bottom, isMini]);
+    useEffect(() => { sendLayout(); }, [dockHeight, insets.bottom, isMini, inPip]);
 
     // The page has started its camera / microphone: give it the button states
     const syncPage = () => {
@@ -426,14 +451,14 @@ function ActiveCall({ params }: { params: CallUiParams }) {
         : null;
 
     // One window for both looks; the call page inside it is never reloaded by switching
-    const frameStyle = isMini
+    const frameStyle = showMini
         ? [styles.miniFrame, { width: mini.w, height: mini.h, borderRadius: isVideoCall ? 16 : 32, transform: pos.getTranslateTransform() }]
         : styles.fullFrame;
     const pageStyle = isVideoCall ? styles.videoWebView : styles.hiddenWebView;
 
     return (
-        <Animated.View style={frameStyle} {...(isMini ? pan.panHandlers : {})}>
-            {!isMini && <StatusBar barStyle="light-content" />}
+        <Animated.View style={frameStyle} {...(showMini ? pan.panHandlers : {})}>
+            {!showMini && !inPip && <StatusBar barStyle="light-content" />}
 
             {/* Live WebRTC Stream (hidden for voice, full window for video) */}
             {callId && roomUrl && mediaReady ? (
@@ -444,7 +469,7 @@ function ActiveCall({ params }: { params: CallUiParams }) {
                     // and pushes the call UI down; both must be taken out of the layout.
                     containerStyle={pageStyle}
                     style={pageStyle}
-                    pointerEvents={isVideoCall && !isMini ? 'auto' : 'none'}
+                    pointerEvents={isVideoCall && !isMini && !inPip ? 'auto' : 'none'}
                     allowsInlineMediaPlayback={true}
                     mediaPlaybackRequiresUserAction={false}
                     mediaCapturePermissionGrantType="grant"
@@ -459,7 +484,7 @@ function ActiveCall({ params }: { params: CallUiParams }) {
                 />
             ) : null}
 
-            {isMini ? (
+            {inPip ? null : isMini ? (
                 isVideoCall ? (
                     /* Floating video: the other person's picture; tap to open, red button to end */
                     <View style={StyleSheet.absoluteFill}>
@@ -519,10 +544,18 @@ function ActiveCall({ params }: { params: CallUiParams }) {
                         </View>
 
                         {isVideoCall ? (
-                            <TouchableOpacity style={styles.swapBtn} onPress={handleSwapView} activeOpacity={0.7}
-                                accessibilityLabel="Switch between your picture and theirs">
-                                <Ionicons name="swap-horizontal" size={20} color="#FFFFFF" />
-                            </TouchableOpacity>
+                            <View style={{ flexDirection: 'row', gap: 8 }}>
+                                {pipAllowed ? (
+                                    <TouchableOpacity style={styles.swapBtn} onPress={() => callAudio.enterPip()} activeOpacity={0.7}
+                                        accessibilityLabel="Float the call over other apps">
+                                        <Ionicons name="albums-outline" size={20} color="#FFFFFF" />
+                                    </TouchableOpacity>
+                                ) : null}
+                                <TouchableOpacity style={styles.swapBtn} onPress={handleSwapView} activeOpacity={0.7}
+                                    accessibilityLabel="Switch between your picture and theirs">
+                                    <Ionicons name="swap-horizontal" size={20} color="#FFFFFF" />
+                                </TouchableOpacity>
+                            </View>
                         ) : (
                             <View style={{ width: 40 }} />
                         )}

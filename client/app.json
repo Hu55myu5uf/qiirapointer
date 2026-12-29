@@ -121,7 +121,8 @@
       ],
       "@react-native-google-signin/google-signin",
       "@react-native-community/datetimepicker",
-      "expo-sharing"
+      "expo-sharing",
+      "./plugins/withAndroidCallsAndSecurity"
     ],
     "runtimeVersion": {
       "policy": "fingerprint"

@@ -1,6 +1,11 @@
 package expo.modules.callaudio
 
+import android.app.PictureInPictureParams
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.util.Rational
 import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
@@ -31,7 +36,123 @@ class CallAudioModule : Module() {
 
     Function("stop") { -> stopCall() }
 
-    OnDestroy { stopCall() }
+    // --- Ongoing-call service: the call keeps running in the background / with the screen off
+    Events("onHangup")
+
+    Function("startService") { title: String, text: String, video: Boolean -> startService(title, text, video) }
+
+    Function("stopService") { -> stopService() }
+
+    // --- Picture-in-picture: the video call floats over other apps
+    Function("isPipSupported") { -> pipSupported() }
+
+    Function("setPip") { enabled: Boolean, width: Int, height: Int -> setPip(enabled, width, height) }
+
+    Function("enterPip") { -> enterPip() }
+
+    OnCreate {
+      CallService.onHangup = { sendEvent("onHangup", Bundle()) }
+    }
+
+    OnDestroy {
+      stopCall()
+      stopService()
+      setPip(false, 9, 16)
+      CallService.onHangup = null
+    }
+  }
+
+  private val ctxOrNull: Context?
+    get() = appContext.reactContext
+
+  private fun startService(title: String, text: String, video: Boolean): Boolean {
+    val ctx = ctxOrNull ?: return false
+    // Android refuses (and may close the app) if a call service starts without the microphone
+    if (ctx.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return false
+    val camera = video && ctx.checkSelfPermission(android.Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+    return try {
+      val intent = Intent(ctx, CallService::class.java)
+        .putExtra(CallService.EXTRA_TITLE, title)
+        .putExtra(CallService.EXTRA_TEXT, text)
+        .putExtra(CallService.EXTRA_VIDEO, camera)
+      if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(intent) else ctx.startService(intent)
+      true
+    } catch (e: Exception) {
+      false
+    }
+  }
+
+  private fun stopService(): Boolean {
+    val ctx = ctxOrNull ?: return false
+    return try {
+      ctx.stopService(Intent(ctx, CallService::class.java))
+      true
+    } catch (e: Exception) {
+      false
+    }
+  }
+
+  private var pipEnabled = false
+  private var pipRatio = Rational(9, 16)
+
+  private fun pipSupported(): Boolean {
+    val ctx = ctxOrNull ?: return false
+    return Build.VERSION.SDK_INT >= 26 && ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+  }
+
+  private fun pipParams(autoEnter: Boolean): PictureInPictureParams? {
+    if (Build.VERSION.SDK_INT < 26) return null
+    @Suppress("NewApi")
+    val builder = PictureInPictureParams.Builder().setAspectRatio(pipRatio)
+    if (Build.VERSION.SDK_INT >= 31) {
+      builder.setAutoEnterEnabled(autoEnter)
+      builder.setSeamlessResizeEnabled(false)
+    }
+    return builder.build()
+  }
+
+  /** Allow (or stop) the call floating over other apps; Android 12+ then does it by itself on Home. */
+  private fun setPip(enabled: Boolean, width: Int, height: Int): Boolean {
+    if (!pipSupported()) return false
+    val activity = appContext.currentActivity ?: return false
+    // Android only accepts ratios between 1:2.39 and 2.39:1
+    val w = width.coerceAtLeast(1)
+    val h = height.coerceAtLeast(1)
+    val ratio = w.toDouble() / h.toDouble()
+    pipRatio = when {
+      ratio < 0.42 -> Rational(42, 100)
+      ratio > 2.38 -> Rational(238, 100)
+      else -> Rational(w, h)
+    }
+    pipEnabled = enabled
+    return try {
+      val params = pipParams(enabled) ?: return false
+      activity.runOnUiThread {
+        if (Build.VERSION.SDK_INT >= 26) {
+          try { activity.setPictureInPictureParams(params) } catch (_: Exception) {}
+        }
+      }
+      true
+    } catch (e: Exception) {
+      false
+    }
+  }
+
+  /** Float the call now (the "Float" button; also what older Android versions use). */
+  private fun enterPip(): Boolean {
+    if (!pipSupported()) return false
+    val activity = appContext.currentActivity ?: return false
+    return try {
+      val params = pipParams(pipEnabled) ?: return false
+      activity.runOnUiThread {
+        if (Build.VERSION.SDK_INT >= 26) {
+          try { activity.enterPictureInPictureMode(params) } catch (_: Exception) {}
+        }
+      }
+      true
+    } catch (e: Exception) {
+      false
+    }
   }
 
   private fun startCall(speaker: Boolean): Boolean {
