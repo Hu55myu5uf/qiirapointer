@@ -521,6 +521,24 @@ router.post('/:callId/end', authenticateUser, async (req: Request, res: Response
 });
 
 /**
+ * POST /api/calls/:callId/video — either participant turns a voice call into a video call.
+ * The other person's app sees the change on the call and switches too.
+ */
+router.post('/:callId/video', authenticateUser, writeLimiter, async (req: Request, res: Response): Promise<any> => {
+    try {
+        const session = await getCall(req.params.callId, true);
+        if (!session || !isParticipant(session, req.user!.uid) || !isActive(session)) {
+            return res.status(404).json({ error: 'Call session not found' });
+        }
+        if (session.callType !== 'video') await updateCall(session.id, { callType: 'video' });
+        res.json({ call: { ...session, callType: 'video' } });
+    } catch (error: any) {
+        console.error('Switch to video error:', error);
+        res.status(500).json({ error: 'Failed to switch to video' });
+    }
+});
+
+/**
  * POST /api/calls/:callId/signal — WebRTC offer/answer/ICE candidate for the other participant
  */
 router.post('/:callId/signal', signalAuth, async (req: Request, res: Response): Promise<any> => {
@@ -530,7 +548,7 @@ router.post('/:callId/signal', signalAuth, async (req: Request, res: Response): 
         return res.status(404).json({ error: 'Call session not found' });
     }
     const { data } = req.body || {};
-    if (!data || typeof data !== 'object' || !['offer', 'answer', 'candidate', 'ready', 'restart'].includes(data.type)) {
+    if (!data || typeof data !== 'object' || !['offer', 'answer', 'candidate', 'ready', 'restart', 'media'].includes(data.type)) {
         return res.status(400).json({ error: 'Invalid signal' });
     }
     if (JSON.stringify(data).length > 20_000) {
@@ -671,6 +689,18 @@ router.get('/room/:callId', async (req: Request, res: Response): Promise<any> =>
             border-radius: 20px;
         }
         #audioElement { display: none; }
+        /* Shown over a picture whose camera is switched off */
+        .cam-off {
+            position: fixed; display: none; pointer-events: none;
+            flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+            background: #20222B; color: #C9CBD3; font-size: 13px; font-weight: 600;
+        }
+        .cam-off svg { width: 30px; height: 30px; }
+        #remoteOff { z-index: 3; }
+        #localOff { z-index: 10; }
+        .cam-off.small-slot { border-radius: 12px; border: 2px solid #B28A45; font-size: 11px; }
+        .cam-off.small-slot svg { width: 22px; height: 22px; }
+        body.mini #smallTouch, body.mini #fitHint { display: none !important; }
     </style>
 </head>
 <body>
@@ -681,6 +711,8 @@ router.get('/room/:callId', async (req: Request, res: Response): Promise<any> =>
     <div id="bigTouch"></div>
     <div id="smallTouch"></div>
     <div id="fitHint"></div>
+    <div id="remoteOff" class="cam-off"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 3l18 18M10.5 6H14a2 2 0 012 2v3.5l4-2.5v8M16 16a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h1"/></svg><span>Camera off</span></div>
+    <div id="localOff" class="cam-off"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 3l18 18M10.5 6H14a2 2 0 012 2v3.5l4-2.5v8M16 16a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h1"/></svg><span>Your camera is off</span></div>
 
     <div class="voice-container" id="voiceUi">
         <div class="sound-wave">
@@ -727,6 +759,10 @@ router.get('/room/:callId', async (req: Request, res: Response): Promise<any> =>
         let fitMode = 'auto';     // auto | fill | whole (double-tap switches)
         let smallCorner = 'br';   // corner of the small picture
         let insetTop = 150, insetBottom = 140;
+        let mini = false;          // the app shows the call as a small floating window
+        let remoteVideoOff = false; // the other person switched their camera off
+        const remoteOff = document.getElementById('remoteOff');
+        const localOff = document.getElementById('localOff');
         const SMALL_W = 104, SMALL_H = 148, EDGE = 14;
 
         // Ask for the camera's normal picture (no cropping to a fixed size): phones turn it to
@@ -753,9 +789,32 @@ router.get('/room/:callId', async (req: Request, res: Response): Promise<any> =>
             return { x: x, y: Math.max(EDGE, y), w: SMALL_W, h: SMALL_H };
         }
 
+        // Cover a picture's place with the "camera off" card
+        function placeOff(el, show, box, isSmall) {
+            if (!show) { el.style.display = 'none'; return; }
+            el.className = 'cam-off' + (isSmall ? ' small-slot' : '');
+            Object.assign(el.style, { display: 'flex', left: box.x + 'px', top: box.y + 'px', width: box.w + 'px', height: box.h + 'px' });
+        }
+
         function placeVideos() {
             if (!IS_VIDEO) return;
             const W = window.innerWidth, H = window.innerHeight;
+            document.body.classList.toggle('mini', mini);
+            if (mini) {
+                // Floating window: only the other person's picture, filling the window
+                const full = { x: 0, y: 0, w: W, h: H };
+                remoteVideo.className = 'big';
+                remoteVideo.style.display = 'block';
+                localVideo.style.display = 'none';
+                bgVideo.style.display = 'none';
+                fitInto(remoteVideo, full, true);
+                remoteVideo.style.transform = 'none';
+                placeOff(remoteOff, remoteVideoOff, full, false);
+                placeOff(localOff, false);
+                return;
+            }
+            remoteVideo.style.display = 'block';
+            localVideo.style.display = 'block';
             const big = swapped ? localVideo : remoteVideo;
             const small = swapped ? remoteVideo : localVideo;
             big.className = 'big'; small.className = 'small';
@@ -784,6 +843,12 @@ router.get('/room/:callId', async (req: Request, res: Response): Promise<any> =>
             localVideo.style.transform = mirror;
             remoteVideo.style.transform = 'none';
             bgVideo.style.transform = (swapped && facingMode === 'user' ? 'scaleX(-1) ' : '') + 'scale(1.15)';
+            // "Camera off" cards over whichever place each picture is in
+            const fullBox = { x: 0, y: 0, w: W, h: H };
+            placeOff(remoteOff, remoteVideoOff, swapped ? box : fullBox, swapped);
+            placeOff(localOff, isVideoOff, swapped ? fullBox : box, !swapped);
+            if (isVideoOff && swapped) bgVideo.style.display = 'none';
+            if (remoteVideoOff && !swapped) bgVideo.style.display = 'none';
         }
         window.addEventListener('resize', placeVideos);
 
@@ -842,6 +907,7 @@ router.get('/room/:callId', async (req: Request, res: Response): Promise<any> =>
             } else {
                 swapped = !swapped;
                 fitMode = 'auto';
+                reportState();
             }
             drag = null;
             placeVideos();
@@ -900,9 +966,16 @@ router.get('/room/:callId', async (req: Request, res: Response): Promise<any> =>
                     }
                 }
 
+                // Buttons pressed while the page was starting (e.g. muted before switching to video)
+                localStream.getAudioTracks().forEach(t => { t.enabled = !isMuted; });
+                if (IS_VIDEO) localStream.getVideoTracks().forEach(t => { t.enabled = !isVideoOff; });
+                if (IS_VIDEO && localStream.getVideoTracks().length === 0) isVideoOff = true;
+                placeVideos();
+
                 setupAudioVisualizer(localStream);
                 statusPill.textContent = 'Audio Connected';
                 postToNative('LOCAL_MEDIA_READY');
+                reportState();
 
                 createPeerConnection();
 
@@ -971,6 +1044,8 @@ router.get('/room/:callId', async (req: Request, res: Response): Promise<any> =>
                     if (recoveryTimer) { clearTimeout(recoveryTimer); recoveryTimer = null; }
                     raiseVideoQuality();
                     postToNative('PEER_CONNECTED');
+                    // Let the other side know if my camera is off (e.g. after they rejoined)
+                    if (IS_VIDEO && isVideoOff) sendSignal({ type: 'media', videoOff: true });
                 } else if (state === 'disconnected' || state === 'failed') {
                     statusPill.textContent = 'Reconnecting...';
                     postToNative('RECONNECTING');
@@ -1063,6 +1138,8 @@ router.get('/room/:callId', async (req: Request, res: Response): Promise<any> =>
             if (!peerConnection) return;
             try {
                 if (sig.type === 'ready') {
+                    // Their new page starts with the camera on; it tells us if it is off
+                    if (remoteVideoOff) { remoteVideoOff = false; placeVideos(); postToNative('REMOTE_MEDIA', { videoOff: false }); }
                     // The other page is new. If we were already talking to an older page of theirs,
                     // drop that connection and connect to the new one.
                     if (peerConnection.remoteDescription) {
@@ -1073,6 +1150,13 @@ router.get('/room/:callId', async (req: Request, res: Response): Promise<any> =>
                 }
                 if (sig.type === 'restart') {
                     if (isInitiator) await makeOffer(true);
+                    return;
+                }
+                if (sig.type === 'media') {
+                    // The other person turned their camera on or off
+                    remoteVideoOff = sig.videoOff === true;
+                    placeVideos();
+                    postToNative('REMOTE_MEDIA', { videoOff: remoteVideoOff });
                     return;
                 }
                 if (sig.type === 'offer') {
@@ -1137,64 +1221,123 @@ router.get('/room/:callId', async (req: Request, res: Response): Promise<any> =>
             } catch (_) {}
         }
 
-        // Native control message listener
-        window.addEventListener('message', (event) => {
+        // Tell the app what the call is really doing, so its buttons always match
+        function reportState() {
+            postToNative('MEDIA_STATE', { muted: isMuted, videoOff: isVideoOff, facing: facingMode, swapped: swapped });
+        }
+
+        function applyMute(muted) {
+            isMuted = Boolean(muted);
+            if (localStream) localStream.getAudioTracks().forEach(t => { t.enabled = !isMuted; });
+            reportState();
+        }
+
+        function applyVideoOff(off) {
+            if (!IS_VIDEO) return;
+            const changed = isVideoOff !== Boolean(off);
+            isVideoOff = Boolean(off);
+            if (localStream) localStream.getVideoTracks().forEach(t => { t.enabled = !isVideoOff; });
+            placeVideos();
+            if (changed) sendSignal({ type: 'media', videoOff: isVideoOff });
+            reportState();
+        }
+
+        // Switch between the front and back camera. The old camera is released first (many
+        // phones can only open one at a time); if the other camera cannot be opened, the call
+        // goes back to the one it had, so the picture never just stops.
+        let switching = false;
+        async function switchCamera(wanted) {
+            if (!IS_VIDEO || !localStream || switching) return;
+            const target = wanted === 'user' || wanted === 'environment' ? wanted : (facingMode === 'user' ? 'environment' : 'user');
+            if (target === facingMode) { reportState(); return; }
+            switching = true;
+            const previous = facingMode;
+            localStream.getVideoTracks().forEach(t => t.stop());
+            const open = async (mode) => {
+                const base = cameraConstraints();
+                try {
+                    return await navigator.mediaDevices.getUserMedia({ video: Object.assign({}, base, { facingMode: { exact: mode } }) });
+                } catch (_) {
+                    return await navigator.mediaDevices.getUserMedia({ video: Object.assign({}, base, { facingMode: mode }) });
+                }
+            };
+            let newStream = null;
+            try {
+                newStream = await open(target);
+                facingMode = target;
+            } catch (_) {
+                try { newStream = await open(previous); } catch (_) {}
+                facingMode = previous;
+                showHint('Could not switch camera');
+            }
+            if (newStream) {
+                const newTrack = newStream.getVideoTracks()[0];
+                newTrack.enabled = !isVideoOff;
+                localStream.getVideoTracks().forEach(t => localStream.removeTrack(t));
+                localStream.addTrack(newTrack);
+                localVideo.srcObject = newStream;
+                localVideo.onresize = placeVideos;
+                localVideo.onloadedmetadata = placeVideos;
+                if (swapped && bgVideo.style.display === 'block') bgVideo.srcObject = newStream;
+                if (peerConnection) {
+                    const tr = peerConnection.getTransceivers().find(t => t.receiver && t.receiver.track && t.receiver.track.kind === 'video');
+                    const sender = peerConnection.getSenders().find(s => s.track && s.track.kind === 'video') || (tr ? tr.sender : null);
+                    if (sender) sender.replaceTrack(newTrack).then(raiseVideoQuality).catch(() => {});
+                }
+            }
+            placeVideos();
+            switching = false;
+            reportState();
+        }
+
+        function endCall() {
+            if (recoveryTimer) { clearTimeout(recoveryTimer); recoveryTimer = null; }
+            if (localStream) localStream.getTracks().forEach(t => t.stop());
+            if (peerConnection) peerConnection.close();
+            polling = false;
+            if (pollTimer) clearTimeout(pollTimer);
+        }
+
+        // Messages from the app. Android's WebView delivers them to "document", iOS to "window":
+        // listen on both, and handle each message only once.
+        const seen = new WeakSet();
+        function onNativeMessage(event) {
+            if (!event || seen.has(event)) return;
+            seen.add(event);
             let data = event.data;
             if (typeof data === 'string') {
                 try { data = JSON.parse(data); } catch (_) {}
             }
             if (!data || !data.action) return;
 
-            if (data.action === 'LAYOUT') {
-                // Keep the small picture clear of the app's top bar and control bar
-                if (typeof data.bottom === 'number') insetBottom = Math.max(0, Math.min(600, data.bottom));
-                if (typeof data.top === 'number') insetTop = Math.max(0, Math.min(400, data.top));
-                placeVideos();
-                return;
+            switch (data.action) {
+                case 'LAYOUT':
+                    // Keep the small picture clear of the app's top bar and control bar
+                    if (typeof data.bottom === 'number') insetBottom = Math.max(0, Math.min(600, data.bottom));
+                    if (typeof data.top === 'number') insetTop = Math.max(0, Math.min(400, data.top));
+                    placeVideos();
+                    break;
+                case 'MINI':
+                    mini = data.on === true;
+                    placeVideos();
+                    break;
+                // Exact states (current app)
+                case 'SET_MUTE': applyMute(data.muted === true); break;
+                case 'SET_VIDEO': applyVideoOff(data.on === false); break;
+                case 'SET_CAMERA': switchCamera(data.facing); break;
+                case 'SWAP_VIEW':
+                    if (IS_VIDEO && !mini) { swapped = !swapped; fitMode = 'auto'; placeVideos(); reportState(); }
+                    break;
+                case 'GET_STATE': reportState(); break;
+                // Toggles (older app versions)
+                case 'TOGGLE_MUTE': applyMute(!isMuted); break;
+                case 'TOGGLE_VIDEO': applyVideoOff(!isVideoOff); break;
+                case 'SWITCH_CAMERA': switchCamera(); break;
+                case 'END_CALL': endCall(); break;
             }
-            if (data.action === 'TOGGLE_MUTE') {
-                if (localStream) {
-                    const audioTracks = localStream.getAudioTracks();
-                    audioTracks.forEach(t => t.enabled = !t.enabled);
-                    isMuted = !audioTracks[0]?.enabled;
-                }
-            } else if (data.action === 'TOGGLE_VIDEO') {
-                if (localStream) {
-                    const videoTracks = localStream.getVideoTracks();
-                    videoTracks.forEach(t => t.enabled = !t.enabled);
-                }
-            } else if (data.action === 'SWITCH_CAMERA') {
-                facingMode = (facingMode === 'user') ? 'environment' : 'user';
-                if (localStream && IS_VIDEO) {
-                    localStream.getVideoTracks().forEach(t => t.stop());
-                    navigator.mediaDevices.getUserMedia({
-                        video: cameraConstraints()
-                    }).then(newStream => {
-                        const newTrack = newStream.getVideoTracks()[0];
-                        if (localVideo) {
-                            localVideo.srcObject = newStream;
-                            if (swapped && bgVideo.style.display === 'block') bgVideo.srcObject = newStream;
-                            placeVideos();
-                        }
-                        // keep the new camera's track in localStream so mute/video toggles reach it
-                        if (localStream) {
-                            localStream.getVideoTracks().forEach(t => localStream.removeTrack(t));
-                            localStream.addTrack(newTrack);
-                        }
-                        if (peerConnection) {
-                            const sender = peerConnection.getSenders().find(s => s.track && s.track.kind === 'video');
-                            if (sender) sender.replaceTrack(newTrack).then(raiseVideoQuality).catch(() => {});
-                        }
-                    }).catch(() => {});
-                }
-            } else if (data.action === 'END_CALL') {
-                if (recoveryTimer) { clearTimeout(recoveryTimer); recoveryTimer = null; }
-                if (localStream) localStream.getTracks().forEach(t => t.stop());
-                if (peerConnection) peerConnection.close();
-                polling = false;
-                if (pollTimer) clearTimeout(pollTimer);
-            }
-        });
+        }
+        document.addEventListener('message', onNativeMessage);
+        window.addEventListener('message', onNativeMessage);
 
         window.onload = init;
     </script>

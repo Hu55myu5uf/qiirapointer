@@ -110,3 +110,128 @@ describe('call signalling', () => {
         expect(got[got.length - 1].type).toBe('restart');
     });
 });
+
+describe('call controls', () => {
+    async function pageFor(callType: 'voice' | 'video') {
+        await seedUser('alice'); await seedUser('bob');
+        const callId = await startCall('alice', 'bob', callType);
+        const token = (await api().get(`/api/calls/${callId}/room-token`).set('Authorization', bearer('alice'))).body.roomToken;
+        const page = await api().get(`/api/calls/room/${callId}?token=${encodeURIComponent(token)}&type=${callType}`);
+        return { callId, token, script: [...page.text.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map(m => m[1]).join('\n') };
+    }
+
+    // Runs the call page's script against a small fake browser
+    async function runPage(script: string) {
+        const listeners: Record<string, Function[]> = {};
+        const on = (scope: string) => (type: string, fn: Function) => { (listeners[scope + type] ||= []).push(fn); };
+        const el = () => ({ style: {} as any, classList: { toggle() {} }, className: '', textContent: '', srcObject: null, videoWidth: 0, videoHeight: 0,
+            play: () => Promise.resolve(), addEventListener() {} });
+        const elements: Record<string, any> = {};
+        const track = (kind: string) => ({ kind, enabled: true, stopped: false, stop() { this.stopped = true; }, getSettings: () => ({ width: 1280, height: 720 }) });
+        const audio = track('audio'), video = track('video');
+        const tracks = [audio, video];
+        const stream = { getTracks: () => tracks, getAudioTracks: () => tracks.filter(t => t.kind === 'audio'), getVideoTracks: () => tracks.filter(t => t.kind === 'video'),
+            removeTrack: (t: any) => tracks.splice(tracks.indexOf(t), 1), addTrack: (t: any) => tracks.push(t) };
+        const toNative: any[] = [];
+        const signals: any[] = [];
+        const opened: any[] = [];
+        const win: any = {
+            innerWidth: 400, innerHeight: 800, location: { origin: 'https://x' },
+            addEventListener: on('window:'),
+            ReactNativeWebView: { postMessage: (m: string) => toNative.push(JSON.parse(m)) },
+        };
+        const doc: any = {
+            getElementById: (id: string) => (elements[id] ||= el()),
+            addEventListener: on('document:'),
+            body: { classList: { toggle() {} } },
+        };
+        const nav = { mediaDevices: { getUserMedia: async (c: any) => {
+            if (!c.audio) { const v = track('video'); opened.push(c.video.facingMode); return { getVideoTracks: () => [v] }; }
+            return stream;
+        } } };
+        class PC {
+            connectionState = 'new'; signalingState = 'stable'; remoteDescription = null;
+            addTrack() {} getSenders() { return [{ track: video, replaceTrack: () => Promise.resolve(), getParameters: () => ({ encodings: [{}] }), setParameters: () => Promise.resolve() }]; }
+            getTransceivers() { return []; }
+            createOffer() { return Promise.resolve({ type: 'offer', sdp: 'x' }); } setLocalDescription() { return Promise.resolve(); } close() {}
+        }
+        const fetchStub = async (url: string, opts: any) => {
+            if (opts?.method === 'POST') signals.push(JSON.parse(opts.body).data);
+            return { status: 404, json: async () => ({}) };
+        };
+        const fn = new Function('window', 'document', 'navigator', 'fetch', 'RTCPeerConnection', 'RTCSessionDescription', 'RTCIceCandidate', 'MediaStream', 'requestAnimationFrame',
+            script + '\nreturn window.onload;');
+        const onload = fn(win, doc, nav, fetchStub, PC, Object, Object, Object, () => {});
+        win.onload = onload;
+        await onload();
+        // Android delivers app messages to "document" with a non-bubbling event
+        const sendAndroid = async (msg: any) => {
+            const ev = { data: JSON.stringify(msg) };
+            for (const f of listeners['document:message'] || []) f(ev);
+            await new Promise(r => setTimeout(r, 10));
+        };
+        const sendIos = async (msg: any) => {
+            const ev = { data: JSON.stringify(msg) };
+            for (const f of listeners['window:message'] || []) f(ev);
+            await new Promise(r => setTimeout(r, 10));
+        };
+        const sendBoth = async (msg: any) => {
+            const ev = { data: JSON.stringify(msg) };
+            for (const f of [...(listeners['document:message'] || []), ...(listeners['window:message'] || [])]) f(ev);
+            await new Promise(r => setTimeout(r, 10));
+        };
+        return { audio, video, tracks, toNative, signals, opened, sendAndroid, sendIos, sendBoth };
+    }
+
+    it('buttons reach the call on Android and iOS: mute, camera off, flip camera', async () => {
+        const { script } = await pageFor('video');
+        const p = await runPage(script);
+
+        await p.sendAndroid({ action: 'SET_MUTE', muted: true });
+        expect(p.audio.enabled).toBe(false);
+        await p.sendIos({ action: 'SET_MUTE', muted: false });
+        expect(p.audio.enabled).toBe(true);
+
+        // older app versions send toggles
+        await p.sendAndroid({ action: 'TOGGLE_MUTE' });
+        expect(p.audio.enabled).toBe(false);
+
+        await p.sendAndroid({ action: 'SET_VIDEO', on: false });
+        expect(p.video.enabled).toBe(false);
+        expect(p.signals).toContainEqual({ type: 'media', videoOff: true }); // the other person is told
+
+        await p.sendAndroid({ action: 'SET_CAMERA', facing: 'environment' });
+        expect(p.video.stopped).toBe(true);
+        expect(p.opened[0]).toEqual({ exact: 'environment' });
+        const newVideo = p.tracks.find(t => t.kind === 'video')!;
+        expect(newVideo).not.toBe(p.video);
+        expect(newVideo.enabled).toBe(false); // camera stays off after flipping
+
+        const last = p.toNative.filter(m => m.type === 'MEDIA_STATE').pop();
+        expect(last).toMatchObject({ muted: true, videoOff: true, facing: 'environment' });
+    });
+
+    it('a message is handled once even if it reaches both document and window', async () => {
+        const { script } = await pageFor('voice');
+        const p = await runPage(script);
+        await p.sendBoth({ action: 'TOGGLE_MUTE' });
+        expect(p.audio.enabled).toBe(false); // toggled once, not twice
+    });
+
+    it('either person can turn a voice call into a video call; others cannot', async () => {
+        await seedUser('alice'); await seedUser('bob'); await seedUser('eve');
+        const callId = await startCall('alice', 'bob', 'voice');
+        await api().post(`/api/calls/${callId}/answer`).set('Authorization', bearer('bob'));
+        expect((await api().post(`/api/calls/${callId}/video`).set('Authorization', bearer('eve'))).status).toBe(404);
+        const res = await api().post(`/api/calls/${callId}/video`).set('Authorization', bearer('bob'));
+        expect(res.status).toBe(200);
+        const status = await api().get(`/api/calls/${callId}/status`).set('Authorization', bearer('alice'));
+        expect(status.body.call.callType).toBe('video');
+    });
+
+    it('accepts the camera on/off signal', async () => {
+        const { callId, token } = await pageFor('video');
+        const res = await api().post(`/api/calls/${callId}/signal`).set('X-Call-Token', token).send({ data: { type: 'media', videoOff: true } });
+        expect(res.status).toBe(200);
+    });
+});
