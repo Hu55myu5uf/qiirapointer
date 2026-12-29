@@ -944,13 +944,13 @@ export default function VendorProfileScreen({ navigation }: any) {
                                                             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1, flexWrap: 'wrap' }}>
                                                                 {post.type !== 'community' && (myPromotions.byTarget.get(post.id) || requestOptions?.enabled) ? (
                                                                     <TouchableOpacity
-                                                                        style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4, paddingHorizontal: 8, borderRadius: BORDER_RADIUS.sm, backgroundColor: colors.surfaceLight, flexShrink: 1 }}
+                                                                        style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4, paddingHorizontal: 8, borderRadius: BORDER_RADIUS.sm, flexShrink: 1, backgroundColor: myPromotions.byTarget.get(post.id)?.state === 'live' ? colors.primary : colors.surfaceLight }}
                                                                         onPress={() => setPromotingPost(post)}
                                                                         accessibilityRole="button"
                                                                         accessibilityLabel={promotionLabel(myPromotions.byTarget.get(post.id))}
                                                                     >
-                                                                        <Ionicons name="megaphone-outline" size={14} color={colors.primary} />
-                                                                        <Text style={{ fontSize: 12, fontWeight: '600', color: colors.primary, flexShrink: 1 }} numberOfLines={1}>
+                                                                        <Ionicons name={myPromotions.byTarget.get(post.id)?.state === 'live' ? 'megaphone' : 'megaphone-outline'} size={14} color={myPromotions.byTarget.get(post.id)?.state === 'live' ? '#fff' : colors.primary} />
+                                                                        <Text style={{ fontSize: 12, fontWeight: '700', color: myPromotions.byTarget.get(post.id)?.state === 'live' ? '#fff' : colors.primary, flexShrink: 1 }} numberOfLines={1}>
                                                                             {promotionLabel(myPromotions.byTarget.get(post.id))}
                                                                         </Text>
                                                                     </TouchableOpacity>
@@ -1494,6 +1494,17 @@ export default function VendorProfileScreen({ navigation }: any) {
                         fetchCatalogItems();
                     }}
                 />
+
+                {/* Promote a post: request, status, withdraw or stop */}
+                {promotingPost ? (
+                    <PromotionSheet
+                        type={promotingPost.type === 'reel' || promotingPost.type === 'showcase' ? 'showcase' : 'post'}
+                        targetId={promotingPost.id}
+                        item={myPromotions.byTarget.get(promotingPost.id)}
+                        onClose={() => setPromotingPost(null)}
+                        onChanged={myPromotions.refresh}
+                    />
+                ) : null}
             </View>
             </TabSwipeHandler>
         );
@@ -1708,15 +1719,6 @@ export default function VendorProfileScreen({ navigation }: any) {
                 subtitle="Select your industry or specialized trade"
                 allowSubcategories={true}
             />
-            {promotingPost ? (
-                <PromotionSheet
-                    type={promotingPost.type === 'reel' || promotingPost.type === 'showcase' ? 'showcase' : 'post'}
-                    targetId={promotingPost.id}
-                    item={myPromotions.byTarget.get(promotingPost.id)}
-                    onClose={() => setPromotingPost(null)}
-                    onChanged={myPromotions.refresh}
-                />
-            ) : null}
             {composer.editor}
         </KeyboardAvoidingView>
     );

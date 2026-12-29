@@ -90,6 +90,11 @@ export function mergeSponsored<T extends { id: string }>(list: T[], promos: any[
             out.push({ ...(byId.get(promo.item?.id) || promo.item), __promotion: promo });
         }
     });
+    // A short list (fewer than `first` items) still shows one sponsored item, at the end
+    if (next === 0 && promos.length) {
+        const promo = promos[0];
+        out.push({ ...(byId.get(promo.item?.id) || promo.item), __promotion: promo });
+    }
     return out as T[];
 }
 

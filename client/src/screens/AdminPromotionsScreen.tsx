@@ -164,7 +164,7 @@ export default function AdminPromotionsScreen({ navigation }: any) {
     if (section === 'requests') {
         return (
             <View style={styles.container}>
-                <PromotionRequests header={sectionSwitch} onAccepted={() => { setSection('promotions'); setFilter('awaiting_payment'); load(); }} />
+                <PromotionRequests header={sectionSwitch} onAccepted={(promo) => { setSection('promotions'); setFilter('awaiting_payment'); load(); if (promo) setPaying(promo); }} />
             </View>
         );
     }
@@ -721,7 +721,7 @@ export function PromoteThis({ type, target, onClose }: { type: PromoType; target
 
 // ------------------------------------------------------------------ requests from vendors
 
-function PromotionRequests({ header, onAccepted }: { header: React.ReactNode; onAccepted: () => void }) {
+function PromotionRequests({ header, onAccepted }: { header: React.ReactNode; onAccepted: (promotion?: any) => void }) {
     const { colors } = useTheme();
     const styles = useMemo(() => getStyles(colors), [colors]);
     const [list, setList] = useState<any[] | null>(null);
@@ -745,9 +745,9 @@ function PromotionRequests({ header, onAccepted }: { header: React.ReactNode; on
     const accept = async (r: any) => {
         setBusy(r.id);
         try {
-            await promotionAPI.acceptRequest(r.id);
-            toast.success('Accepted. Email the vendor the price and how to pay, then confirm the payment.');
-            onAccepted();
+            const res = await promotionAPI.acceptRequest(r.id);
+            toast.success('Accepted. Confirm the payment (or choose Complimentary) to start it.');
+            onAccepted(res.data?.promotion);
         } catch (e: any) {
             toast.error(e?.response?.data?.error || 'Could not accept');
         } finally { setBusy(null); }
