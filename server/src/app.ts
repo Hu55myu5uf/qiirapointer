@@ -46,9 +46,12 @@ app.use((req: Request, res: Response, next: NextFunction) => {
     next();
 });
 
-// Behind Render's load balancer: trust exactly one proxy hop so req.ip is the real client IP
-// (and a client-supplied X-Forwarded-For cannot spoof it). Override with TRUST_PROXY if hosting changes.
-app.set('trust proxy', process.env.TRUST_PROXY !== undefined ? Number(process.env.TRUST_PROXY) : 1);
+// Behind Render: a request passes Cloudflare, then two Render hops, each adding to X-Forwarded-For
+// (checked 2026-12-29 with /health/ip: 3 entries, the visitor first). Trusting exactly those 3 hops
+// makes req.ip the real visitor, and an X-Forwarded-For sent by the visitor cannot spoof it (extra
+// entries land to the left and are ignored). Override with TRUST_PROXY if hosting changes; re-check
+// with GET /health/ip ("matchesCloudflare": true).
+app.set('trust proxy', process.env.TRUST_PROXY !== undefined ? Number(process.env.TRUST_PROXY) : 3);
 
 // CORS: native mobile apps send no Origin header and are unaffected. Browsers are limited to
 // ALLOWED_ORIGINS (comma-separated) in production; development allows any origin for Expo web.
