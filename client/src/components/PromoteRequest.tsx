@@ -7,7 +7,7 @@ import { toast } from '../store/toastStore';
 
 /**
  * "Promote this" on the upload screens (posts, Showcase videos, events, homes, communities).
- * Sends a request to Pointer; an admin accepts it and arranges payment outside the app.
+ * Sends a request to Pointer; an admin reviews it and contacts the vendor (no prices or payment in the app).
  * Draws nothing while requests are switched off on the server (the default for now).
  */
 
@@ -37,7 +37,6 @@ export function usePromotionRequestOptions(): Options | null {
     return opts;
 }
 
-const naira = (n: number) => `₦${Math.round(Number(n) || 0).toLocaleString('en-NG')}`;
 const NOUN: Record<RequestType, string> = {
     post: 'post', showcase: 'video', event: 'event', listing: 'home', community: 'community',
 };
@@ -47,8 +46,6 @@ export function PromoteRequestToggle({ type, value, onChange }: { type: RequestT
     const styles = useMemo(() => getStyles(colors), [colors]);
     const opts = usePromotionRequestOptions();
     if (!opts?.enabled || !opts.days.length) return null;
-    const prices = opts.prices[type];
-    const price = (d: number) => (d === 7 ? prices?.days7 : d === 30 ? prices?.days30 : undefined);
 
     return (
         <View style={styles.box}>
@@ -69,14 +66,13 @@ export function PromoteRequestToggle({ type, value, onChange }: { type: RequestT
                             <TouchableOpacity key={d} style={[styles.chip, value.days === d && styles.chipOn]} onPress={() => onChange({ ...value, days: d })}
                                 accessibilityRole="radio" accessibilityState={{ selected: value.days === d }}>
                                 <Text style={[styles.chipText, value.days === d && styles.chipTextOn]}>
-                                    {d} days{price(d) ? ` · from ${naira(price(d)!)}` : ''}
+                                    {d} days
                                 </Text>
                             </TouchableOpacity>
                         ))}
                     </View>
                     <Text style={styles.sub}>
-                        Nothing is charged here. Pointer reviews your request and emails you the price and how to pay.
-                        The promotion starts once the payment is confirmed.
+                        Pointer's team reviews your request and contacts you to set it up.
                     </Text>
                 </>
             ) : null}
@@ -89,7 +85,7 @@ export async function sendPromotionRequest(type: RequestType, targetId: string |
     if (!choice.on || !targetId) return;
     try {
         await promotionAPI.request({ type, targetId, days: choice.days });
-        toast.success('Promotion request sent. Pointer will email you about it.');
+        toast.success('Promotion request sent. Pointer will contact you about it.');
     } catch (e: any) {
         toast.error(e?.response?.data?.error || 'Saved, but the promotion request could not be sent. Try again from support.');
     }
@@ -145,7 +141,7 @@ export function promotionLabel(it?: MyPromotionItem | null): string {
     if (!it) return 'Promote';
     switch (it.state) {
         case 'requested': return 'Requested';
-        case 'awaiting_payment': return 'Awaiting payment';
+        case 'awaiting_payment': return 'Being set up';
         case 'scheduled': return `Starts ${shortDate(it.startAt)}`;
         case 'live': return `Promoted · ends ${shortDate(it.endAt)}`;
         case 'paused': return 'Promotion paused';
@@ -177,23 +173,21 @@ export function PromotionSheet({ type, targetId, item, onClose, onChanged }: {
 
     let body: React.ReactNode;
     if (!item) {
-        const prices = opts?.prices?.[type];
         body = opts?.enabled ? (
             <>
                 <Text style={sheet.text}>Ask Pointer to feature this {NOUN[type]} so more people see it.</Text>
                 <View style={styles.chips}>
                     {opts.days.map(d => {
-                        const p = d === 7 ? prices?.days7 : d === 30 ? prices?.days30 : undefined;
                         return (
                             <TouchableOpacity key={d} style={[styles.chip, choice.days === d && styles.chipOn]} onPress={() => setChoice({ on: true, days: d })}>
-                                <Text style={[styles.chipText, choice.days === d && styles.chipTextOn]}>{d} days{p ? ` · from ${naira(p)}` : ''}</Text>
+                                <Text style={[styles.chipText, choice.days === d && styles.chipTextOn]}>{d} days</Text>
                             </TouchableOpacity>
                         );
                     })}
                 </View>
-                <Text style={styles.sub}>Nothing is charged here. Pointer reviews your request and emails you the price and how to pay.</Text>
+                <Text style={styles.sub}>Pointer's team reviews your request and contacts you to set it up.</Text>
                 <TouchableOpacity style={[sheet.primary, busy && { opacity: 0.6 }]} disabled={busy}
-                    onPress={() => run(() => promotionAPI.request({ type, targetId, days: choice.days }), 'Request sent. Pointer will email you about it.')}>
+                    onPress={() => run(() => promotionAPI.request({ type, targetId, days: choice.days }), 'Request sent. Pointer will contact you about it.')}>
                     {busy ? <ActivityIndicator color="#fff" /> : <Text style={sheet.primaryText}>Send request</Text>}
                 </TouchableOpacity>
             </>
@@ -215,7 +209,7 @@ export function PromotionSheet({ type, targetId, item, onClose, onChanged }: {
         body = (
             <>
                 <Text style={sheet.text}>
-                    {unpaid ? 'This promotion is waiting for payment.'
+                    {unpaid ? 'Pointer is setting up this promotion.'
                         : item.state === 'scheduled' ? `This promotion starts on ${shortDate(item.startAt)} and ends on ${shortDate(item.endAt)}.`
                         : item.state === 'paused' ? `This promotion is paused. It ends on ${shortDate(item.endAt)}.`
                         : `This post is being promoted until ${shortDate(item.endAt)}.`}
@@ -223,8 +217,8 @@ export function PromotionSheet({ type, targetId, item, onClose, onChanged }: {
                 {confirming ? (
                     <>
                         <Text style={styles.sub}>
-                            {unpaid ? 'Cancel this promotion? Nothing has been paid.'
-                                : 'Stop it now? It stops showing straight away and Pointer is told. Contact Pointer about any refund.'}
+                            {unpaid ? 'Cancel this promotion?'
+                                : 'Stop it now? It stops showing straight away and Pointer is told.'}
                         </Text>
                         <View style={sheet.row}>
                             <TouchableOpacity style={sheet.ghost} onPress={() => setConfirming(false)}><Text style={styles.chipText}>Keep it</Text></TouchableOpacity>

@@ -462,7 +462,7 @@ admin.post('/requests/:id/accept', writeLimiter, async (req: Request, res: Respo
         createNotification(r.vendorId, {
             type: 'system',
             title: 'Promotion request accepted',
-            body: 'Pointer will email you the price and how to pay. Your promotion starts once the payment is confirmed.',
+            body: 'Pointer will contact you to finish setting it up.',
         }, `promotion_request_${r.id}`).catch(() => null);
         res.json({ promotion });
     } catch (e) { fail(res, e, 'Accept request'); }
