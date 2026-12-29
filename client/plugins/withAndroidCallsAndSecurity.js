@@ -4,7 +4,7 @@
  *  - Only encrypted (HTTPS) connections.
  *  - The main screen may float as a picture-in-picture window (video calls).
  */
-const { withAndroidManifest, withDangerousMod } = require('expo/config-plugins');
+const { withAndroidManifest, withDangerousMod, withGradleProperties } = require('expo/config-plugins');
 const fs = require('fs');
 const path = require('path');
 
@@ -70,6 +70,20 @@ function withRulesFile(config) {
     }]);
 }
 
+// The EAS build machine gives Gradle 4 GB. Without a cap, the Kotlin compiler
+// starts its own process that can also grow to 4 GB, and the machine kills the
+// build ("Gradle build daemon disappeared"). Cap the Kotlin process at 2 GB.
+function withBuildMemory(config) {
+    return withGradleProperties(config, cfg => {
+        const set = (key, value) => {
+            cfg.modResults = cfg.modResults.filter(i => !(i.type === 'property' && i.key === key));
+            cfg.modResults.push({ type: 'property', key, value });
+        };
+        set('kotlin.daemon.jvmargs', '-Xmx2g -XX:MaxMetaspaceSize=512m');
+        return cfg;
+    });
+}
+
 module.exports = function withAndroidCallsAndSecurity(config) {
-    return withRulesFile(withManifest(config));
+    return withBuildMemory(withRulesFile(withManifest(config)));
 };
