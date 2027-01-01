@@ -29,7 +29,7 @@
         "monochromeImage": "./assets/monochrome-icon.png",
         "backgroundColor": "#B28A45"
       },
-      "softwareKeyboardLayoutMode": "pan",
+      "softwareKeyboardLayoutMode": "resize",
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.RECORD_AUDIO",

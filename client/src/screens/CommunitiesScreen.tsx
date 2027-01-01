@@ -10,9 +10,9 @@ import {
     ScrollView,
     Modal,
     Alert,
-    KeyboardAvoidingView,
     Platform,
 } from 'react-native';
+import { KeyboardAvoidingView } from '../components/Keyboard';
 import { FlashList } from '@shopify/flash-list';
 import { useFocusEffect } from '@react-navigation/native';
 import Ionicons from '@expo/vector-icons/Ionicons';

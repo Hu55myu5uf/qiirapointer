@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, TextInput, RefreshControl, Platform,
 } from 'react-native';
+import { KeyboardScroll } from '../components/Keyboard';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import DateTimePicker, { DateTimePickerAndroid } from '../components/DateTimePickerCompat';
 import { Image } from '../components/CachedImage';
@@ -125,7 +126,7 @@ export default function AdminAnnouncementsScreen() {
     if (loading) return <View style={styles.center}><ActivityIndicator color={colors.primary} /></View>;
 
     return (
-        <ScrollView
+        <KeyboardScroll
             style={styles.container}
             contentContainerStyle={styles.content}
             keyboardShouldPersistTaps="handled"
@@ -225,7 +226,7 @@ export default function AdminAnnouncementsScreen() {
                 </View>
             ))}
             {composer.editor}
-        </ScrollView>
+        </KeyboardScroll>
     );
 }
 

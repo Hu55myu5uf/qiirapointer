@@ -1,8 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-    View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, ActivityIndicator,
-    KeyboardAvoidingView, Platform, Alert,
+    View,
+    Text,
+    StyleSheet,
+    ScrollView,
+    TouchableOpacity,
+    TextInput,
+    ActivityIndicator,
+    Platform,
+    Alert,
 } from 'react-native';
+import { KeyboardAvoidingView, KeyboardScroll } from '../components/Keyboard';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Location from 'expo-location';
 import DateTimePicker, { DateTimePickerAndroid } from '../components/DateTimePickerCompat';
@@ -187,7 +195,7 @@ export default function EventFormScreen({ navigation, route }: any) {
 
     return (
         <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.background }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-            <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+            <KeyboardScroll contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
                 <TouchableOpacity style={styles.banner} onPress={pickBanner} accessibilityRole="button" accessibilityLabel="Add banner or poster">
                     {banner ? <Image source={{ uri: banner }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : (
                         <View style={{ alignItems: 'center', gap: 6 }}>
@@ -268,7 +276,7 @@ export default function EventFormScreen({ navigation, route }: any) {
                     {saving ? <ActivityIndicator color={colors.textInverse} /> : <Text style={styles.primaryText}>{editingId ? 'Save changes' : 'Send for review'}</Text>}
                 </TouchableOpacity>
                 {progress ? <Text style={[styles.muted, { textAlign: 'center' }]}>{progress}</Text> : null}
-            </ScrollView>
+            </KeyboardScroll>
 
             {iosPicker ? (
                 <View style={styles.iosPicker}>

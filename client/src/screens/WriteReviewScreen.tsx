@@ -7,9 +7,9 @@ import {
     TouchableOpacity,
     Alert,
     ActivityIndicator,
-    KeyboardAvoidingView,
     Platform,
 } from 'react-native';
+import { KeyboardAvoidingView } from '../components/Keyboard';
 import { vendorAPI } from '../services/api';
 import { useAuthStore } from '../store/authStore';
 import { SPACING, FONT_SIZES, BORDER_RADIUS, FORM_MAX_WIDTH } from '../constants/theme';

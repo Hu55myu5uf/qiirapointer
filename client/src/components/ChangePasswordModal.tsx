@@ -9,8 +9,8 @@ import {
     ActivityIndicator,
     Alert,
     Platform,
-    KeyboardAvoidingView,
 } from 'react-native';
+import { KeyboardAvoidingView } from './Keyboard';
 import { auth } from '../config/firebase';
 import { EmailAuthProvider, reauthenticateWithCredential, updatePassword } from 'firebase/auth';
 

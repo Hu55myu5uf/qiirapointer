@@ -9,9 +9,9 @@ import {
     Alert,
     ActivityIndicator,
     ScrollView,
-    KeyboardAvoidingView,
     Platform,
 } from 'react-native';
+import { KeyboardAvoidingView, KeyboardScroll } from './Keyboard';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
@@ -162,7 +162,7 @@ export default function UpgradeToVendorModal({
                         </TouchableOpacity>
                     </View>
 
-                    <ScrollView showsVerticalScrollIndicator={false}>
+                    <KeyboardScroll showsVerticalScrollIndicator={false}>
                         <View style={[styles.infoBanner, { backgroundColor: 'rgba(178, 138, 69, 0.1)', borderColor: '#B28A45' }]}>
                             <Text style={[styles.infoBannerText, { color: colors.textPrimary }]}>
                                 Upgrade your account to unlock store publishing, post showcases, manage catalogs, and receive direct customer orders.
@@ -310,7 +310,7 @@ export default function UpgradeToVendorModal({
                                 </>
                             )}
                         </TouchableOpacity>
-                    </ScrollView>
+                    </KeyboardScroll>
                 </View>
             </KeyboardAvoidingView>
         </Modal>

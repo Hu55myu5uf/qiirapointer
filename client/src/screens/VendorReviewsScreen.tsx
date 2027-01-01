@@ -8,6 +8,7 @@ import {
     TouchableOpacity,
     RefreshControl,
 } from 'react-native';
+import { KeyboardAvoidingView } from '../components/Keyboard';
 // Cached, downscaled images (expo-image) with the same props as React Native Image
 import { Image } from '../components/CachedImage';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -221,108 +222,110 @@ export default function VendorReviewsScreen({ navigation }: any) {
     }
 
     return (
-        <TabSwipeHandler currentTab="Reviews" navigation={navigation}>
-            <View style={styles.container}>
-            <BrandHeader navigation={navigation}>
-                <Text style={{ fontSize: 20, fontWeight: '800', color: colors.textPrimary, paddingHorizontal: 16, paddingBottom: 10 }} accessibilityRole="header">My Reviews</Text>
-            </BrandHeader>
-            {/* Stats Header */}
-            <View style={styles.statsContainer}>
-                <View style={styles.statItem}>
-                    <Text style={styles.statNumber}>{reviews.length}</Text>
-                    <Text style={styles.statLabel}>Store Reviews</Text>
-                </View>
-                <View style={styles.statItem}>
-                    <Text style={styles.statNumber}>
-                        {reviews.length > 0
-                            ? (reviews.reduce((acc, r) => acc + r.rating, 0) / reviews.length).toFixed(1)
-                            : '0'}
-                    </Text>
-                    <Text style={styles.statLabel}>Avg Rating ⭐</Text>
-                </View>
-                <View style={styles.statItem}>
-                    <Text style={styles.statNumber}>{comments.length}</Text>
-                    <Text style={styles.statLabel}>Post Comments</Text>
-                </View>
-            </View>
-
-            {/* Segmented Switcher Tab */}
-            <View style={styles.tabSwitcher}>
-                <TouchableOpacity
-                    style={[styles.tabButton, activeTab === 'reviews' && styles.tabButtonActive]}
-                    onPress={() => setActiveTab('reviews')}
-                    activeOpacity={0.8}
-                >
-                    <Ionicons
-                        name="star"
-                        size={16}
-                        color={activeTab === 'reviews' ? colors.textInverse : colors.textSecondary}
-                    />
-                    <Text style={[styles.tabButtonText, activeTab === 'reviews' && styles.tabButtonTextActive]}>
-                        Reviews ({reviews.length})
-                    </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                    style={[styles.tabButton, activeTab === 'comments' && styles.tabButtonActive]}
-                    onPress={() => setActiveTab('comments')}
-                    activeOpacity={0.8}
-                >
-                    <Ionicons
-                        name="chatbubbles"
-                        size={16}
-                        color={activeTab === 'comments' ? colors.textInverse : colors.textSecondary}
-                    />
-                    <Text style={[styles.tabButtonText, activeTab === 'comments' && styles.tabButtonTextActive]}>
-                        Comments ({comments.length})
-                    </Text>
-                </TouchableOpacity>
-            </View>
-
-            {/* Content List */}
-            {activeTab === 'reviews' ? (
-                reviews.length === 0 ? (
-                    <View style={styles.emptyContainer}>
-                        <Ionicons name="star-outline" size={48} color={colors.textTertiary} />
-                        <Text style={styles.emptyText}>No reviews yet</Text>
-                        <Text style={styles.emptySubtext}>
-                            Ratings and reviews left by clients will appear here.
-                        </Text>
+        <KeyboardAvoidingView style={{ flex: 1 }}>
+            <TabSwipeHandler currentTab="Reviews" navigation={navigation}>
+                <View style={styles.container}>
+                <BrandHeader navigation={navigation}>
+                    <Text style={{ fontSize: 20, fontWeight: '800', color: colors.textPrimary, paddingHorizontal: 16, paddingBottom: 10 }} accessibilityRole="header">My Reviews</Text>
+                </BrandHeader>
+                {/* Stats Header */}
+                <View style={styles.statsContainer}>
+                    <View style={styles.statItem}>
+                        <Text style={styles.statNumber}>{reviews.length}</Text>
+                        <Text style={styles.statLabel}>Store Reviews</Text>
                     </View>
-                ) : (
-                    <FlatList
-                        data={reviews}
-                        keyExtractor={(item) => item.id}
-                        renderItem={renderReviewItem}
-                        contentContainerStyle={styles.listContent}
-                        refreshControl={
-                            <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />
-                        }
-                    />
-                )
-            ) : (
-                comments.length === 0 ? (
-                    <View style={styles.emptyContainer}>
-                        <Ionicons name="chatbubbles-outline" size={48} color={colors.textTertiary} />
-                        <Text style={styles.emptyText}>No post comments yet</Text>
-                        <Text style={styles.emptySubtext}>
-                            Comments from clients and vendors on your showcase posts will appear here.
+                    <View style={styles.statItem}>
+                        <Text style={styles.statNumber}>
+                            {reviews.length > 0
+                                ? (reviews.reduce((acc, r) => acc + r.rating, 0) / reviews.length).toFixed(1)
+                                : '0'}
                         </Text>
+                        <Text style={styles.statLabel}>Avg Rating ⭐</Text>
                     </View>
+                    <View style={styles.statItem}>
+                        <Text style={styles.statNumber}>{comments.length}</Text>
+                        <Text style={styles.statLabel}>Post Comments</Text>
+                    </View>
+                </View>
+
+                {/* Segmented Switcher Tab */}
+                <View style={styles.tabSwitcher}>
+                    <TouchableOpacity
+                        style={[styles.tabButton, activeTab === 'reviews' && styles.tabButtonActive]}
+                        onPress={() => setActiveTab('reviews')}
+                        activeOpacity={0.8}
+                    >
+                        <Ionicons
+                            name="star"
+                            size={16}
+                            color={activeTab === 'reviews' ? colors.textInverse : colors.textSecondary}
+                        />
+                        <Text style={[styles.tabButtonText, activeTab === 'reviews' && styles.tabButtonTextActive]}>
+                            Reviews ({reviews.length})
+                        </Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                        style={[styles.tabButton, activeTab === 'comments' && styles.tabButtonActive]}
+                        onPress={() => setActiveTab('comments')}
+                        activeOpacity={0.8}
+                    >
+                        <Ionicons
+                            name="chatbubbles"
+                            size={16}
+                            color={activeTab === 'comments' ? colors.textInverse : colors.textSecondary}
+                        />
+                        <Text style={[styles.tabButtonText, activeTab === 'comments' && styles.tabButtonTextActive]}>
+                            Comments ({comments.length})
+                        </Text>
+                    </TouchableOpacity>
+                </View>
+
+                {/* Content List */}
+                {activeTab === 'reviews' ? (
+                    reviews.length === 0 ? (
+                        <View style={styles.emptyContainer}>
+                            <Ionicons name="star-outline" size={48} color={colors.textTertiary} />
+                            <Text style={styles.emptyText}>No reviews yet</Text>
+                            <Text style={styles.emptySubtext}>
+                                Ratings and reviews left by clients will appear here.
+                            </Text>
+                        </View>
+                    ) : (
+                        <FlatList
+                            data={reviews}
+                            keyExtractor={(item) => item.id}
+                            renderItem={renderReviewItem}
+                            contentContainerStyle={styles.listContent}
+                            refreshControl={
+                                <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />
+                            }
+                        />
+                    )
                 ) : (
-                    <FlatList
-                        data={comments}
-                        keyExtractor={(item) => item.id}
-                        renderItem={renderCommentItem}
-                        contentContainerStyle={styles.listContent}
-                        refreshControl={
-                            <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />
-                        }
-                    />
-                )
-            )}
-        </View>
-        </TabSwipeHandler>
+                    comments.length === 0 ? (
+                        <View style={styles.emptyContainer}>
+                            <Ionicons name="chatbubbles-outline" size={48} color={colors.textTertiary} />
+                            <Text style={styles.emptyText}>No post comments yet</Text>
+                            <Text style={styles.emptySubtext}>
+                                Comments from clients and vendors on your showcase posts will appear here.
+                            </Text>
+                        </View>
+                    ) : (
+                        <FlatList
+                            data={comments}
+                            keyExtractor={(item) => item.id}
+                            renderItem={renderCommentItem}
+                            contentContainerStyle={styles.listContent}
+                            refreshControl={
+                                <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />
+                            }
+                        />
+                    )
+                )}
+            </View>
+            </TabSwipeHandler>
+        </KeyboardAvoidingView>
     );
 }
 

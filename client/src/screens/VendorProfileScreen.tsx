@@ -10,7 +10,6 @@ import {
     TouchableOpacity,
     Alert,
     ActivityIndicator,
-    KeyboardAvoidingView,
     Platform,
     Modal,
     FlatList,
@@ -18,6 +17,7 @@ import {
     Linking,
     Switch,
 } from 'react-native';
+import { KeyboardAvoidingView, KeyboardScroll } from '../components/Keyboard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 // Cached, downscaled images (expo-image) with the same props as React Native Image
 import { Image } from '../components/CachedImage';
@@ -793,7 +793,7 @@ export default function VendorProfileScreen({ navigation }: any) {
                         </>
                     }
                 />
-                <ScrollView contentContainerStyle={styles.viewContent} showsVerticalScrollIndicator={false}>
+                <KeyboardScroll contentContainerStyle={styles.viewContent} showsVerticalScrollIndicator={false}>
                     {/* Banner */}
                     <View style={styles.bannerContainer}>
                         {renderBanner()}
@@ -1319,7 +1319,7 @@ export default function VendorProfileScreen({ navigation }: any) {
                         </View>
 
                     </View>
-                </ScrollView>
+                </KeyboardScroll>
 
                 {/* Vendor Settings Modal */}
                 <Modal
@@ -1527,7 +1527,7 @@ export default function VendorProfileScreen({ navigation }: any) {
                 </TouchableOpacity>
             </View>
 
-            <ScrollView contentContainerStyle={styles.editContent}>
+            <KeyboardScroll contentContainerStyle={styles.editContent}>
 
                 {/* Banner Editor */}
                 <TouchableOpacity style={styles.editBannerContainer} onPress={handlePickBanner}>
@@ -1705,7 +1705,7 @@ export default function VendorProfileScreen({ navigation }: any) {
                 </View>
 
 
-            </ScrollView>
+            </KeyboardScroll>
 
             {/* Category Picker Modal */}
             <CategoryPickerModal

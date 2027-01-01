@@ -118,6 +118,13 @@ function ActiveCall({ params }: { params: CallUiParams }) {
     const inPip = isVideoCall && win.width < 300 && win.height < 600;
     const inPipRef = useRef(inPip);
     inPipRef.current = inPip;
+    // Coming back from the floating window (tapping expand): always show the full call,
+    // even if it had been shrunk inside the app before going to the Home screen
+    const wasInPip = useRef(inPip);
+    useEffect(() => {
+        if (wasInPip.current && !inPip) setCallView('full');
+        wasInPip.current = inPip;
+    }, [inPip, setCallView]);
     const showMini = isMini && !inPip;
 
     // Messages to the call page

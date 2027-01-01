@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, FlatList, Modal, ActivityIndicator, StyleSheet, Alert } from 'react-native';
+import { KeyboardAvoidingView, useKeyboard } from './Keyboard';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from './CachedImage';
@@ -31,6 +32,7 @@ export default function CommentsSheet({ visible, post, onClose, onCountChange, n
 }) {
     const { colors } = useTheme();
     const insets = useSafeAreaInsets();
+    const kb = useKeyboard();
     const styles = useMemo(() => getStyles(colors), [colors]);
     const { user, userRole } = useAuthStore();
     const currentUserId = user?.uid || auth.currentUser?.uid || null;
@@ -195,8 +197,9 @@ export default function CommentsSheet({ visible, post, onClose, onCountChange, n
 
     return (
         <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+            <KeyboardAvoidingView style={{ flex: 1 }}>
             <View style={styles.overlay}>
-                <View style={[styles.sheet, { paddingBottom: insets.bottom }]}>
+                <View style={[styles.sheet, { paddingBottom: kb.shown ? 0 : insets.bottom }]}>
                     <View style={styles.header}>
                         <Text style={styles.title}>Comments</Text>
                         <TouchableOpacity onPress={onClose} accessibilityRole="button" accessibilityLabel="Close comments">
@@ -259,6 +262,7 @@ export default function CommentsSheet({ visible, post, onClose, onCountChange, n
                     </View>
                 </View>
             </View>
+            </KeyboardAvoidingView>
         </Modal>
     );
 }

@@ -8,9 +8,9 @@ import {
     ScrollView,
     ActivityIndicator,
     Alert,
-    KeyboardAvoidingView,
     Platform,
 } from 'react-native';
+import { KeyboardAvoidingView, KeyboardScroll } from '../components/Keyboard';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
@@ -184,7 +184,7 @@ export default function ListingFormScreen({ route, navigation }: any) {
 
     return (
         <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.background }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-            <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+            <KeyboardScroll contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
                 <Text style={styles.label}>Photos ({photos.length}/{MAX_PHOTOS}) *</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
                     {photos.map((p, i) => (
@@ -311,7 +311,7 @@ export default function ListingFormScreen({ route, navigation }: any) {
                     {saving ? <ActivityIndicator color={colors.textInverse} /> : <Text style={styles.saveText}>{editingId ? 'Save changes' : 'Publish listing'}</Text>}
                 </TouchableOpacity>
                 {progress ? <Text style={styles.progress}>{progress}</Text> : null}
-            </ScrollView>
+            </KeyboardScroll>
             {composer.editor}
         </KeyboardAvoidingView>
     );

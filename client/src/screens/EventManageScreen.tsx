@@ -3,6 +3,7 @@ import {
     View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Modal, TextInput,
     Alert, FlatList,
 } from 'react-native';
+import { KeyboardAvoidingView, KeyboardScroll } from '../components/Keyboard';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -145,7 +146,7 @@ export default function EventManageScreen({ navigation, route }: any) {
 
     return (
         <View style={styles.container}>
-            <ScrollView contentContainerStyle={styles.content}>
+            <KeyboardScroll contentContainerStyle={styles.content}>
                 <Text style={styles.title}>{event.title}</Text>
                 <Text style={styles.muted}>{eventWhen(event.startAt, event.endAt)}</Text>
                 {event.status === 'pending' ? <Text style={styles.note}>In review: the Pointer team checks new events, usually within a day.</Text> : null}
@@ -186,9 +187,10 @@ export default function EventManageScreen({ navigation, route }: any) {
                     {action('close-circle-outline', 'Cancel event', cancelEvent, { danger: true, hide: !organiser || !canChange || event.status === 'pending' })}
                     {action('trash-outline', 'Delete', deleteEvent, { danger: true, hide: !organiser || (!isAdmin && (stats?.registered || 0) > 0) })}
                 </View>
-            </ScrollView>
+            </KeyboardScroll>
 
             <Modal visible={Boolean(panel)} animationType="slide" transparent onRequestClose={() => setPanel(null)}>
+                <KeyboardAvoidingView style={{ flex: 1 }}>
                 <View style={styles.backdrop}>
                     <View style={[styles.sheet, { paddingBottom: SPACING.md + insets.bottom }]}>
                         <View style={styles.sheetHead}>
@@ -249,6 +251,7 @@ export default function EventManageScreen({ navigation, route }: any) {
                         ) : null}
                     </View>
                 </View>
+                </KeyboardAvoidingView>
             </Modal>
         </View>
     );

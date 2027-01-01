@@ -8,8 +8,8 @@ import {
     TextInput,
     FlatList,
     Platform,
-    KeyboardAvoidingView,
 } from 'react-native';
+import { KeyboardAvoidingView } from './Keyboard';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTheme } from '../context/ThemeContext';

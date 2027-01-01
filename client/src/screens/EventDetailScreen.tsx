@@ -1,8 +1,19 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import {
-    View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Modal, TextInput,
-    Share, Linking, KeyboardAvoidingView, Platform, Alert,
+    View,
+    Text,
+    StyleSheet,
+    ScrollView,
+    TouchableOpacity,
+    ActivityIndicator,
+    Modal,
+    TextInput,
+    Share,
+    Linking,
+    Platform,
+    Alert,
 } from 'react-native';
+import { KeyboardAvoidingView, KeyboardScroll } from '../components/Keyboard';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -71,7 +82,7 @@ export default function EventDetailScreen({ navigation, route }: any) {
 
     return (
         <View style={styles.container}>
-            <ScrollView contentContainerStyle={{ paddingBottom: 120 }}>
+            <KeyboardScroll contentContainerStyle={{ paddingBottom: 120 }}>
                 {event.bannerUrl ? <Image source={{ uri: event.bannerUrl }} style={styles.banner} resizeMode="cover" /> : <View style={styles.banner} />}
                 <View style={styles.body}>
                     {statusNote ? (
@@ -173,7 +184,7 @@ export default function EventDetailScreen({ navigation, route }: any) {
                     </View>
                 </View>
                 <AdminPromoteButton type="event" target={{ id: event.id, title: event.title, image: event.bannerUrl || null }} />
-            </ScrollView>
+            </KeyboardScroll>
 
             {/* Bottom action */}
             <View style={[styles.bottom, { paddingBottom: SPACING.sm + insets.bottom }]}>
@@ -279,7 +290,7 @@ function RegisterSheet({ event, initialType, onClose, onDone }: { event: any; in
                             <Text style={styles.sheetTitle}>Register</Text>
                             <TouchableOpacity onPress={onClose} accessibilityLabel="Close"><Ionicons name="close" size={24} color={colors.textPrimary} /></TouchableOpacity>
                         </View>
-                        <ScrollView contentContainerStyle={{ gap: SPACING.sm, paddingBottom: SPACING.md }} keyboardShouldPersistTaps="handled">
+                        <KeyboardScroll contentContainerStyle={{ gap: SPACING.sm, paddingBottom: SPACING.md }} keyboardShouldPersistTaps="handled">
                             <Text style={styles.label}>Ticket</Text>
                             {choice(event.ticketTypes.filter((t: any) => !t.soldOut).map((t: any) => ({ key: t.id, label: `${t.name}${t.price ? '' : ' · Free'}` })), typeId, k => { if (k) setTypeId(k); })}
                             {field('fullName', 'Full name *', {placeholder: "As on your ID"})}
@@ -305,7 +316,7 @@ function RegisterSheet({ event, initialType, onClose, onDone }: { event: any; in
                                     I agree to share these details with {event.organiser?.name || 'the organiser'} so they can manage this event. Pointer keeps them safe and doesn't sell them.
                                 </Text>
                             </TouchableOpacity>
-                        </ScrollView>
+                        </KeyboardScroll>
                         <TouchableOpacity style={[styles.primary, (saving || !consent) && { opacity: 0.6 }]} onPress={submit} disabled={saving} accessibilityRole="button">
                             {saving ? <ActivityIndicator color={colors.textInverse} /> : <Text style={styles.primaryText}>Get my ticket</Text>}
                         </TouchableOpacity>

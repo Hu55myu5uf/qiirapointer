@@ -11,6 +11,7 @@ import {
     Modal,
     Animated,
 } from 'react-native';
+import { KeyboardAvoidingView, KeyboardScroll } from '../components/Keyboard';
 import { FlashList } from '@shopify/flash-list';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Location from 'expo-location';
@@ -235,6 +236,7 @@ export default function ListingsScreen({ navigation, route }: any) {
 
                 {/* Filters */}
                 <Modal visible={filterOpen} animationType="slide" transparent onRequestClose={() => setFilterOpen(false)}>
+                    <KeyboardAvoidingView style={{ flex: 1 }}>
                     <View style={styles.modalWrap}>
                         <View style={styles.modal}>
                             <View style={styles.modalHead}>
@@ -243,7 +245,7 @@ export default function ListingsScreen({ navigation, route }: any) {
                                     <Ionicons name="close" size={24} color={colors.textPrimary} />
                                 </TouchableOpacity>
                             </View>
-                            <ScrollView style={{ maxHeight: 460 }}>
+                            <KeyboardScroll style={{ maxHeight: 460 }}>
                                 <Text style={styles.label}>Property type</Text>
                                 <View style={styles.wrap}>
                                     {[{ key: '', label: 'Any' }, ...PROPERTY_TYPES].map(t => (
@@ -290,7 +292,7 @@ export default function ListingsScreen({ navigation, route }: any) {
                                 >
                                     <Text style={[styles.chipText, draft.nearMe && styles.chipTextActive]}>📍 Nearest to me first</Text>
                                 </TouchableOpacity>
-                            </ScrollView>
+                            </KeyboardScroll>
                             <View style={{ flexDirection: 'row', gap: SPACING.sm, marginTop: SPACING.md }}>
                                 <TouchableOpacity style={[styles.button, styles.buttonOutline]} onPress={() => setDraft({ ...EMPTY, purpose: draft.purpose })}>
                                     <Text style={[styles.buttonText, { color: colors.textPrimary }]}>Clear</Text>
@@ -301,6 +303,7 @@ export default function ListingsScreen({ navigation, route }: any) {
                             </View>
                         </View>
                     </View>
+                    </KeyboardAvoidingView>
                 </Modal>
             </View>
         </TabSwipeHandler>

@@ -11,6 +11,7 @@ import {
     TextInput,
     Modal,
 } from 'react-native';
+import { KeyboardAvoidingView, KeyboardScroll } from '../components/Keyboard';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from '../components/CachedImage';
 import { useTheme } from '../context/ThemeContext';
@@ -109,7 +110,7 @@ export default function CommunityDetailScreen({ route, navigation }: any) {
 
     return (
         <View style={styles.container}>
-            <ScrollView
+            <KeyboardScroll
                 contentContainerStyle={{ paddingBottom: SPACING.xl }}
                 refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} colors={[colors.primary]} tintColor={colors.primary} />}
             >
@@ -288,10 +289,11 @@ export default function CommunityDetailScreen({ route, navigation }: any) {
                     ) : null}
                 </View>
                 <AdminPromoteButton type="community" target={{ id: c.id, title: c.name, image: c.image || null }} />
-            </ScrollView>
+            </KeyboardScroll>
 
             {/* Invite by @username */}
             <Modal visible={inviteOpen} transparent animationType="fade" onRequestClose={() => setInviteOpen(false)}>
+                <KeyboardAvoidingView style={{ flex: 1 }}>
                 <View style={styles.modalWrap}>
                     <View style={styles.modal}>
                         <Text style={styles.modalTitle}>Invite a vendor</Text>
@@ -320,6 +322,7 @@ export default function CommunityDetailScreen({ route, navigation }: any) {
                         </View>
                     </View>
                 </View>
+                </KeyboardAvoidingView>
             </Modal>
         </View>
     );

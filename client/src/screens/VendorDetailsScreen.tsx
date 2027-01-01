@@ -10,6 +10,7 @@ import {
     Linking,
     Platform,
 } from 'react-native';
+import { KeyboardAvoidingView } from '../components/Keyboard';
 // Cached, downscaled images (expo-image) with the same props as React Native Image
 import { Image } from '../components/CachedImage';
 import { vendorAPI, clientAPI, postAPI, moderationAPI } from '../services/api';
@@ -362,669 +363,671 @@ export default function VendorDetailsScreen({ route, navigation }: any) {
     };
 
     return (
-        <View style={styles.container}>
-            <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-                {/* Banner */}
-                <View style={styles.bannerContainer}>
-                    {vendor.bannerImage ? (
-                        <Image source={{ uri: vendor.bannerImage }} style={styles.banner} />
-                    ) : (
-                        <LinearGradient
-                            colors={[colors.primary, colors.primaryLight]}
-                            style={styles.banner}
-                        />
-                    )}
+        <KeyboardAvoidingView style={{ flex: 1 }}>
+            <View style={styles.container}>
+                <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+                    {/* Banner */}
+                    <View style={styles.bannerContainer}>
+                        {vendor.bannerImage ? (
+                            <Image source={{ uri: vendor.bannerImage }} style={styles.banner} />
+                        ) : (
+                            <LinearGradient
+                                colors={[colors.primary, colors.primaryLight]}
+                                style={styles.banner}
+                            />
+                        )}
 
-                    {/* Back Button Overlay */}
-                    <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
-                        <Text style={styles.backButtonText}>←</Text>
-                    </TouchableOpacity>
-                </View>
-
-                {/* Profile Header Section */}
-                <View style={styles.profileHeader}>
-                    {/* Avatar (Overlapping) */}
-                    <View style={styles.avatarContainer}>
-                        {renderAvatar()}
-                        <AvatarVerificationBadge
-                            isVerified={vIsVerified}
-                            isAdmin={vIsAdmin}
-                            size={24}
-                        />
-                    </View>
-
-                    {/* Quick Utility Icon Bar (Right side: Cart, Favorite, Share) */}
-                    <View style={styles.topIconBar}>
-                        <CartButton onPress={() => navigation.navigate('Cart')} />
-
-                        <TouchableOpacity
-                            style={styles.utilityIconButton}
-                            onPress={handleToggleFavorite}
-                            activeOpacity={0.7}
-                        >
-                            <Text style={[styles.actionIcon, isFavorite && styles.actionIconActive]}>
-                                {isFavorite ? '❤️' : '🤍'}
-                            </Text>
-                        </TouchableOpacity>
-
-                        <TouchableOpacity
-                            style={styles.utilityIconButton}
-                            onPress={() => shareVendorProfile({
-                                vendorId: vendor.uid || vendor.id,
-                                businessName: vendor.businessName,
-                                category: vendor.category,
-                                address: vendor.address,
-                            })}
-                            activeOpacity={0.7}
-                        >
-                            <Ionicons name="share-social-outline" size={17} color={colors.textPrimary} />
-                        </TouchableOpacity>
-
-                        <TouchableOpacity
-                            style={styles.utilityIconButton}
-                            onPress={handleMoreOptions}
-                            activeOpacity={0.7}
-                        >
-                            <Ionicons name="ellipsis-vertical" size={17} color={colors.textPrimary} />
+                        {/* Back Button Overlay */}
+                        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
+                            <Text style={styles.backButtonText}>←</Text>
                         </TouchableOpacity>
                     </View>
 
-                    {/* Business Info */}
-                    <View style={styles.infoContainer}>
-                        {vendor.username ? (
-                            <Text style={{ color: colors.textSecondary, fontSize: 13, fontWeight: '600', marginBottom: 2 }}>@{vendor.username}</Text>
-                        ) : null}
-                        <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4 }}>
-                            <Text style={styles.businessName}>{vendor.businessName}</Text>
-                            <VerificationBadgeInline
+                    {/* Profile Header Section */}
+                    <View style={styles.profileHeader}>
+                        {/* Avatar (Overlapping) */}
+                        <View style={styles.avatarContainer}>
+                            {renderAvatar()}
+                            <AvatarVerificationBadge
                                 isVerified={vIsVerified}
                                 isAdmin={vIsAdmin}
-                                size={20}
+                                size={24}
                             />
                         </View>
-                        <CategoryLabel category={vendor.category} />
-                        <InfoTiles inline tiles={profileTiles} />
-                        <ProfileBio text={aboutText} />
 
+                        {/* Quick Utility Icon Bar (Right side: Cart, Favorite, Share) */}
+                        <View style={styles.topIconBar}>
+                            <CartButton onPress={() => navigation.navigate('Cart')} />
 
-                        {/* Stats Row */}
-                        <View style={styles.statsRow}>
                             <TouchableOpacity
-                                style={styles.statItem}
-                                onPress={() => openWriteReview()}
+                                style={styles.utilityIconButton}
+                                onPress={handleToggleFavorite}
                                 activeOpacity={0.7}
                             >
-                                <Text style={styles.statValue}>⭐ {vendor.averageRating > 0 ? Number(vendor.averageRating).toFixed(1) : 'Rate'}</Text>
-                                <Text style={styles.statLabel}>{vendor.averageRating > 0 ? 'Rating' : 'Add Review'}</Text>
+                                <Text style={[styles.actionIcon, isFavorite && styles.actionIconActive]}>
+                                    {isFavorite ? '❤️' : '🤍'}
+                                </Text>
                             </TouchableOpacity>
 
                             <TouchableOpacity
-                                style={styles.statItem}
-                                onPress={() => setActiveTab('reviews')}
+                                style={styles.utilityIconButton}
+                                onPress={() => shareVendorProfile({
+                                    vendorId: vendor.uid || vendor.id,
+                                    businessName: vendor.businessName,
+                                    category: vendor.category,
+                                    address: vendor.address,
+                                })}
                                 activeOpacity={0.7}
                             >
-                                <Text style={styles.statValue}>{vendor.totalReviews || 0}</Text>
-                                <Text style={styles.statLabel}>Reviews</Text>
+                                <Ionicons name="share-social-outline" size={17} color={colors.textPrimary} />
                             </TouchableOpacity>
 
+                            <TouchableOpacity
+                                style={styles.utilityIconButton}
+                                onPress={handleMoreOptions}
+                                activeOpacity={0.7}
+                            >
+                                <Ionicons name="ellipsis-vertical" size={17} color={colors.textPrimary} />
+                            </TouchableOpacity>
                         </View>
 
-                        {/* Direct Action Row: Chat, Call & Review */}
-                        <View style={styles.primaryActionRow}>
-                            <TouchableOpacity
-                                style={styles.chatActionButton}
-                                onPress={() => {
-                                    const targetUserId = vendor?.uid || vendor?.id || (vendor as any)?.userInfo?.uid || vendorId;
-                                    openChat(navigation, {
-                                        otherUserId: targetUserId,
-                                        otherUserName: vendor?.businessName || '',
-                                        otherUserImage: vendor?.businessImage || vendor?.business_image || '',
-                                        receiverId: targetUserId,
-                                        receiverName: vendor?.businessName || '',
-                                        receiverImage: vendor?.businessImage || vendor?.business_image || '',
-                                        vendorId: targetUserId,
-                                    });
-                                }}
-                                activeOpacity={0.8}
-                            >
-                                <Ionicons name="chatbubble-ellipses-outline" size={17} color={colors.textPrimary} />
-                                <Text style={styles.chatActionText}>Chat</Text>
-                            </TouchableOpacity>
+                        {/* Business Info */}
+                        <View style={styles.infoContainer}>
+                            {vendor.username ? (
+                                <Text style={{ color: colors.textSecondary, fontSize: 13, fontWeight: '600', marginBottom: 2 }}>@{vendor.username}</Text>
+                            ) : null}
+                            <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4 }}>
+                                <Text style={styles.businessName}>{vendor.businessName}</Text>
+                                <VerificationBadgeInline
+                                    isVerified={vIsVerified}
+                                    isAdmin={vIsAdmin}
+                                    size={20}
+                                />
+                            </View>
+                            <CategoryLabel category={vendor.category} />
+                            <InfoTiles inline tiles={profileTiles} />
+                            <ProfileBio text={aboutText} />
 
-                            <TouchableOpacity
-                                style={styles.callActionButton}
-                                onPress={handleContact}
-                                activeOpacity={0.8}
-                            >
-                                <Ionicons name="call-outline" size={17} color={colors.textInverse} />
-                                <Text style={styles.callActionText}>Call</Text>
-                            </TouchableOpacity>
 
-                            <TouchableOpacity
-                                style={[styles.reviewActionButton, isOwnStore && styles.hidden]}
-                                onPress={() => openWriteReview()}
-                                activeOpacity={0.8}
-                            >
-                                <Ionicons name="star" size={16} color="#F59E0B" />
-                                <Text style={styles.reviewActionText}>Review</Text>
-                            </TouchableOpacity>
+                            {/* Stats Row */}
+                            <View style={styles.statsRow}>
+                                <TouchableOpacity
+                                    style={styles.statItem}
+                                    onPress={() => openWriteReview()}
+                                    activeOpacity={0.7}
+                                >
+                                    <Text style={styles.statValue}>⭐ {vendor.averageRating > 0 ? Number(vendor.averageRating).toFixed(1) : 'Rate'}</Text>
+                                    <Text style={styles.statLabel}>{vendor.averageRating > 0 ? 'Rating' : 'Add Review'}</Text>
+                                </TouchableOpacity>
+
+                                <TouchableOpacity
+                                    style={styles.statItem}
+                                    onPress={() => setActiveTab('reviews')}
+                                    activeOpacity={0.7}
+                                >
+                                    <Text style={styles.statValue}>{vendor.totalReviews || 0}</Text>
+                                    <Text style={styles.statLabel}>Reviews</Text>
+                                </TouchableOpacity>
+
+                            </View>
+
+                            {/* Direct Action Row: Chat, Call & Review */}
+                            <View style={styles.primaryActionRow}>
+                                <TouchableOpacity
+                                    style={styles.chatActionButton}
+                                    onPress={() => {
+                                        const targetUserId = vendor?.uid || vendor?.id || (vendor as any)?.userInfo?.uid || vendorId;
+                                        openChat(navigation, {
+                                            otherUserId: targetUserId,
+                                            otherUserName: vendor?.businessName || '',
+                                            otherUserImage: vendor?.businessImage || vendor?.business_image || '',
+                                            receiverId: targetUserId,
+                                            receiverName: vendor?.businessName || '',
+                                            receiverImage: vendor?.businessImage || vendor?.business_image || '',
+                                            vendorId: targetUserId,
+                                        });
+                                    }}
+                                    activeOpacity={0.8}
+                                >
+                                    <Ionicons name="chatbubble-ellipses-outline" size={17} color={colors.textPrimary} />
+                                    <Text style={styles.chatActionText}>Chat</Text>
+                                </TouchableOpacity>
+
+                                <TouchableOpacity
+                                    style={styles.callActionButton}
+                                    onPress={handleContact}
+                                    activeOpacity={0.8}
+                                >
+                                    <Ionicons name="call-outline" size={17} color={colors.textInverse} />
+                                    <Text style={styles.callActionText}>Call</Text>
+                                </TouchableOpacity>
+
+                                <TouchableOpacity
+                                    style={[styles.reviewActionButton, isOwnStore && styles.hidden]}
+                                    onPress={() => openWriteReview()}
+                                    activeOpacity={0.8}
+                                >
+                                    <Ionicons name="star" size={16} color="#F59E0B" />
+                                    <Text style={styles.reviewActionText}>Review</Text>
+                                </TouchableOpacity>
+                            </View>
                         </View>
-                    </View>
 
 
-                    {/* Tabs */}
-                    <ProfileTabs
-                        tabs={[
-                            { key: 'posts', label: 'Posts' },
-                            { key: 'catalog', label: 'Catalog' },
-                            { key: 'services', label: 'Services' },
-                            { key: 'docs', label: 'Docs' },
-                            { key: 'reviews', label: 'Reviews' },
-                        ]}
-                        active={activeTab}
-                        onChange={(tab) => {
-                            setActiveTab(tab);
-                            if (tab === 'posts') fetchVendorPosts();
-                            if (tab === 'catalog') fetchCatalogItems();
-                            if (tab === 'docs') fetchVendorDocuments();
-                        }}
-                    />
+                        {/* Tabs */}
+                        <ProfileTabs
+                            tabs={[
+                                { key: 'posts', label: 'Posts' },
+                                { key: 'catalog', label: 'Catalog' },
+                                { key: 'services', label: 'Services' },
+                                { key: 'docs', label: 'Docs' },
+                                { key: 'reviews', label: 'Reviews' },
+                            ]}
+                            active={activeTab}
+                            onChange={(tab) => {
+                                setActiveTab(tab);
+                                if (tab === 'posts') fetchVendorPosts();
+                                if (tab === 'catalog') fetchCatalogItems();
+                                if (tab === 'docs') fetchVendorDocuments();
+                            }}
+                        />
 
-                    {/* Tab Content */}
-                    <View style={styles.contentArea}>
-                        {activeTab === 'services' && (
-                            <View>
-                                <Text style={styles.bodyText}>{vendor.services || 'No services listed.'}</Text>
-                                <View style={[styles.quickReviewCard, { marginTop: SPACING.lg }, isOwnStore && styles.hidden]}>
-                                    <View style={{ flex: 1 }}>
-                                        <Text style={styles.quickReviewTitle}>Satisfied with their service?</Text>
-                                        <Text style={styles.quickReviewSub}>Share your review with other clients</Text>
+                        {/* Tab Content */}
+                        <View style={styles.contentArea}>
+                            {activeTab === 'services' && (
+                                <View>
+                                    <Text style={styles.bodyText}>{vendor.services || 'No services listed.'}</Text>
+                                    <View style={[styles.quickReviewCard, { marginTop: SPACING.lg }, isOwnStore && styles.hidden]}>
+                                        <View style={{ flex: 1 }}>
+                                            <Text style={styles.quickReviewTitle}>Satisfied with their service?</Text>
+                                            <Text style={styles.quickReviewSub}>Share your review with other clients</Text>
+                                        </View>
+                                        <TouchableOpacity
+                                            style={styles.quickReviewBtn}
+                                            onPress={() => openWriteReview()}
+                                            activeOpacity={0.8}
+                                        >
+                                            <Ionicons name="star" size={14} color="#F59E0B" />
+                                            <Text style={styles.quickReviewBtnText}>Write Review</Text>
+                                        </TouchableOpacity>
                                     </View>
-                                    <TouchableOpacity
-                                        style={styles.quickReviewBtn}
-                                        onPress={() => openWriteReview()}
-                                        activeOpacity={0.8}
-                                    >
-                                        <Ionicons name="star" size={14} color="#F59E0B" />
-                                        <Text style={styles.quickReviewBtnText}>Write Review</Text>
-                                    </TouchableOpacity>
                                 </View>
-                            </View>
-                        )}
+                            )}
 
-                        {activeTab === 'catalog' && (
-                            <View>
-                                {catalogLoading ? (
-                                    <ActivityIndicator size="small" color={colors.primary} style={{ marginVertical: SPACING.lg }} />
-                                ) : catalogItems.length === 0 ? (
-                                    <View style={{ alignItems: 'center', paddingVertical: SPACING.xl, backgroundColor: colors.surface, borderRadius: BORDER_RADIUS.md, padding: SPACING.lg, borderWidth: 1, borderColor: colors.border }}>
-                                        <Ionicons name="book-outline" size={44} color={colors.textTertiary} />
-                                        <Text style={{ color: colors.textPrimary, fontWeight: 'bold', marginTop: SPACING.sm, fontSize: FONT_SIZES.md }}>
-                                            No Catalog Items Listed
-                                        </Text>
-                                        <Text style={{ color: colors.textSecondary, textAlign: 'center', marginTop: 4, fontSize: FONT_SIZES.sm }}>
-                                            This vendor has not published items in their catalog yet.
-                                        </Text>
-                                    </View>
-                                ) : (
-                                    <View style={{ gap: SPACING.sm }}>
-                                        {catalogItems.map((item) => (
-                                            <View key={item.id} style={{ backgroundColor: colors.surface, borderRadius: BORDER_RADIUS.md, borderWidth: 1, borderColor: colors.border, padding: 12 }}>
-                                                <View style={{ flexDirection: 'row', gap: 12 }}>
-                                                    {item.imageUrl ? (
-                                                        <Image source={{ uri: item.imageUrl }} style={{ width: 74, height: 74, borderRadius: BORDER_RADIUS.sm, backgroundColor: colors.surfaceLight }} />
-                                                    ) : (
-                                                        <View style={{ width: 74, height: 74, borderRadius: BORDER_RADIUS.sm, backgroundColor: `${colors.primary}15`, alignItems: 'center', justifyContent: 'center' }}>
-                                                            <Ionicons name="pricetag-outline" size={28} color={colors.primary} />
-                                                        </View>
-                                                    )}
-                                                    <View style={{ flex: 1 }}>
-                                                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                                                            <Text style={{ color: colors.textPrimary, fontWeight: 'bold', fontSize: FONT_SIZES.md, flex: 1, marginRight: 6 }}>
-                                                                {item.name}
-                                                            </Text>
-                                                            <Text style={{ color: colors.primary, fontWeight: '800', fontSize: FONT_SIZES.md }}>
-                                                                ₦{Number(item.price || 0).toLocaleString()}
-                                                            </Text>
-                                                        </View>
-                                                        {item.section ? (
-                                                            <View style={{ alignSelf: 'flex-start', backgroundColor: `${colors.primary}15`, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, marginTop: 3 }}>
-                                                                <Text style={{ fontSize: 10, color: colors.primary, fontWeight: '700' }}>
-                                                                    {item.section}
-                                                                </Text>
-                                                            </View>
-                                                        ) : null}
-                                                        {item.description ? (
-                                                            <Text style={{ color: colors.textSecondary, fontSize: FONT_SIZES.xs, marginTop: 4 }} numberOfLines={2}>
-                                                                {item.description}
-                                                            </Text>
-                                                        ) : null}
-                                                    </View>
-                                                </View>
-
-                                                {/* Action Row */}
-                                                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: colors.border }}>
-                                                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                                                        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: item.inStock !== false ? '#10B981' : '#EF4444' }} />
-                                                        <Text style={{ fontSize: 11, color: item.inStock !== false ? '#10B981' : '#EF4444', fontWeight: '600' }}>
-                                                            {item.inStock !== false ? 'In Stock' : 'Out of Stock'}
-                                                        </Text>
-                                                    </View>
-
-                                                    <View style={{ flexDirection: 'row', gap: SPACING.sm }}>
-                                                        <TouchableOpacity
-                                                            style={{
-                                                                flexDirection: 'row',
-                                                                alignItems: 'center',
-                                                                gap: 4,
-                                                                backgroundColor: colors.surfaceLight,
-                                                                paddingHorizontal: 10,
-                                                                paddingVertical: 6,
-                                                                borderRadius: BORDER_RADIUS.sm,
-                                                                borderWidth: 1,
-                                                                borderColor: colors.border,
-                                                            }}
-                                                            onPress={() => {
-                                                                addToCart({
-                                                                    id: item.id,
-                                                                    postId: item.id,
-                                                                    title: item.name,
-                                                                    price: item.price,
-                                                                    mediaUrl: item.imageUrl,
-                                                                    vendorId: vendor.uid || vendor.id || vendorId,
-                                                                    vendorName: vendor.businessName,
-                                                                }, user?.uid);
-                                                                Alert.alert('Saved to Cart 🛒', `${item.name} added to your cart!`);
-                                                            }}
-                                                        >
-                                                            <Ionicons name="cart-outline" size={14} color={colors.textPrimary} />
-                                                            <Text style={{ fontSize: 12, fontWeight: '600', color: colors.textPrimary }}>Save</Text>
-                                                        </TouchableOpacity>
-
-                                                        <TouchableOpacity
-                                                            style={{
-                                                                flexDirection: 'row',
-                                                                alignItems: 'center',
-                                                                gap: 4,
-                                                                backgroundColor: '#10B981',
-                                                                paddingHorizontal: 12,
-                                                                paddingVertical: 6,
-                                                                borderRadius: BORDER_RADIUS.sm,
-                                                            }}
-                                                            onPress={() => {
-                                                                setSelectedProductForOrder({
-                                                                    id: item.id,
-                                                                    title: item.name,
-                                                                    price: item.price,
-                                                                    image: item.imageUrl,
-                                                                    category: item.section || vendor.category,
-                                                                });
-                                                                setOrderModalVisible(true);
-                                                            }}
-                                                        >
-                                                            <Ionicons name="flash" size={13} color="#FFFFFF" />
-                                                            <Text style={{ fontSize: 12, fontWeight: '700', color: '#FFFFFF' }}>Order Now ⚡</Text>
-                                                        </TouchableOpacity>
-                                                    </View>
-                                                </View>
-                                            </View>
-                                        ))}
-                                    </View>
-                                )}
-                            </View>
-                        )}
-
-                        {activeTab === 'posts' && (
-                            <View>
-                                {postsLoading ? (
-                                    <ActivityIndicator size="small" color={colors.primary} style={{ marginVertical: SPACING.lg }} />
-                                ) : posts.length === 0 ? (
-                                    <View style={{ alignItems: 'center', paddingVertical: SPACING.xl }}>
-                                        <Ionicons name="images-outline" size={40} color={colors.textTertiary} />
-                                        <Text style={{ color: colors.textSecondary, marginTop: SPACING.sm, fontSize: FONT_SIZES.sm }}>
-                                            No products or showcase published yet.
-                                        </Text>
-                                    </View>
-                                ) : (
-                                    <View style={{ gap: SPACING.md }}>
-                                        {posts.map((post) => (
-                                            <View key={post.id} style={{ backgroundColor: colors.surface, borderRadius: BORDER_RADIUS.md, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' }}>
-                                                <View style={{ position: 'relative' }}>
-                                                    <Image
-                                                        source={{ uri: post.mediaUrl || post.thumbnailUrl || 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=400' }}
-                                                        style={{ width: '100%', height: 220, resizeMode: 'cover', backgroundColor: colors.surfaceLight }}
-                                                    />
-                                                    {(post.type === 'reel' || post.type === 'showcase') && (
-                                                        <View style={{ position: 'absolute', top: 8, left: 8, backgroundColor: 'rgba(0,0,0,0.75)', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 12, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                                                            <Ionicons name="play" size={12} color="#fff" />
-                                                            <Text style={{ color: '#fff', fontSize: 10, fontWeight: 'bold' }}>SHOWCASE</Text>
-                                                        </View>
-                                                    )}
-                                                    {post.price !== undefined && post.price !== null && post.price !== '' && Number(post.price) > 0 ? (
-                                                        <View style={{ position: 'absolute', bottom: 8, right: 8, backgroundColor: colors.primary, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 }}>
-                                                            <Text style={{ color: colors.textInverse, fontWeight: 'bold', fontSize: 12 }}>
-                                                                ₦{Number(post.price).toLocaleString()}
-                                                            </Text>
-                                                        </View>
-                                                    ) : null}
-                                                </View>
-                                                <View style={{ padding: SPACING.md }}>
-                                                    <Text style={{ fontSize: FONT_SIZES.sm, color: colors.textPrimary, lineHeight: 20 }}>
-                                                        {post.caption}
-                                                    </Text>
-                                                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: SPACING.sm, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: SPACING.xs }}>
-                                                        <View style={{ flexDirection: 'row', gap: SPACING.md }}>
-                                                            <Text style={{ fontSize: 12, color: colors.textSecondary }}>❤️ {post.likesCount || 0} likes</Text>
-                                                            <TouchableOpacity onPress={() => handleOpenComments(post)} activeOpacity={0.7}>
-                                                                <Text style={{ fontSize: 12, color: colors.primary, fontWeight: '600' }}>💬 {post.commentsCount || 0} comments</Text>
-                                                            </TouchableOpacity>
-                                                        </View>
-                                                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACING.sm }}>
-                                                            {post.price ? (
-                                                                <>
-                                                                    <TouchableOpacity
-                                                                        style={{
-                                                                            flexDirection: 'row',
-                                                                            alignItems: 'center',
-                                                                            gap: 4,
-                                                                            backgroundColor: '#10B981',
-                                                                            paddingHorizontal: 8,
-                                                                            paddingVertical: 4,
-                                                                            borderRadius: BORDER_RADIUS.sm,
-                                                                        }}
-                                                                        onPress={() => {
-                                                                            setSelectedProductForOrder({
-                                                                                id: post.id,
-                                                                                title: post.caption?.slice(0, 50) || 'Product Item',
-                                                                                price: post.price,
-                                                                                image: post.mediaUrl || post.thumbnailUrl,
-                                                                                category: vendor.category || 'Product',
-                                                                            });
-                                                                            setOrderModalVisible(true);
-                                                                        }}
-                                                                    >
-                                                                        <Ionicons name="flash" size={12} color="#FFFFFF" />
-                                                                        <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#FFFFFF' }}>Order ⚡</Text>
-                                                                    </TouchableOpacity>
-
-                                                                    <TouchableOpacity
-                                                                        style={{
-                                                                            flexDirection: 'row',
-                                                                            alignItems: 'center',
-                                                                            gap: 4,
-                                                                            backgroundColor: colors.primary,
-                                                                            paddingHorizontal: 8,
-                                                                            paddingVertical: 4,
-                                                                            borderRadius: BORDER_RADIUS.sm,
-                                                                        }}
-                                                                        onPress={() => {
-                                                                            addToCart({
-                                                                                id: post.id,
-                                                                                postId: post.id,
-                                                                                title: post.caption?.slice(0, 40) || 'Product Item',
-                                                                                price: post.price,
-                                                                                mediaUrl: post.mediaUrl,
-                                                                                vendorId: vendor.uid || vendor.id,
-                                                                                vendorName: vendor.businessName,
-                                                                            }, user?.uid);
-                                                                            Alert.alert('Saved to Cart 🛒', 'Item added to your saved cart!');
-                                                                        }}
-                                                                    >
-                                                                        <Ionicons name="cart-outline" size={14} color={colors.textInverse} />
-                                                                        <Text style={{ fontSize: 11, fontWeight: 'bold', color: colors.textInverse }}>Add</Text>
-                                                                    </TouchableOpacity>
-                                                                </>
-                                                            ) : null}
-                                                            <TouchableOpacity onPress={() => setSelectedPostToShare(post)}>
-                                                                <Ionicons name="share-social-outline" size={18} color={colors.primary} />
-                                                            </TouchableOpacity>
-                                                            {((user && (user.uid === vendor?.uid || user.uid === vendor?.id || user.uid === post.vendorId)) || userRole === 'admin') && (
-                                                                <TouchableOpacity
-                                                                    style={{ padding: 4, marginLeft: 2 }}
-                                                                    onPress={() => handleDeletePost(post.id)}
-                                                                >
-                                                                    <Ionicons name="trash-outline" size={18} color={colors.error} />
-                                                                </TouchableOpacity>
-                                                            )}
-                                                        </View>
-                                                    </View>
-                                                </View>
-                                            </View>
-                                        ))}
-                                    </View>
-                                )}
-                            </View>
-                        )}
-
-                        {activeTab === 'reviews' && (
-                            <View>
-                                <View style={[styles.reviewCta, isOwnStore && styles.hidden]}>
-                                    <Text style={styles.reviewCtaText}>Have you utilized this vendor?</Text>
-                                    <TouchableOpacity
-                                        style={styles.writeReviewBtn}
-                                        onPress={() => openWriteReview()}
-                                    >
-                                        <Text style={styles.writeReviewBtnText}>Write a Review</Text>
-                                    </TouchableOpacity>
-                                </View>
-
-                                {/* Reviews List */}
-                                {reviewsLoading ? (
-                                    <ActivityIndicator size="small" color={colors.primary} style={{ marginTop: SPACING.md }} />
-                                ) : reviews.length > 0 ? (
-                                    <View style={styles.reviewsList}>
-                                        {reviews.map((review) => (
-                                            <View key={review.id} style={styles.reviewCard}>
-                                                <View style={styles.reviewHeader}>
-                                                    <View style={{ position: 'relative' }}>
-                                                        {review.reviewerAvatar || review.clientAvatar || review.userAvatar ? (
-                                                            <Image
-                                                                source={{ uri: review.reviewerAvatar || review.clientAvatar || review.userAvatar }}
-                                                                style={styles.reviewerAvatar}
-                                                            />
+                            {activeTab === 'catalog' && (
+                                <View>
+                                    {catalogLoading ? (
+                                        <ActivityIndicator size="small" color={colors.primary} style={{ marginVertical: SPACING.lg }} />
+                                    ) : catalogItems.length === 0 ? (
+                                        <View style={{ alignItems: 'center', paddingVertical: SPACING.xl, backgroundColor: colors.surface, borderRadius: BORDER_RADIUS.md, padding: SPACING.lg, borderWidth: 1, borderColor: colors.border }}>
+                                            <Ionicons name="book-outline" size={44} color={colors.textTertiary} />
+                                            <Text style={{ color: colors.textPrimary, fontWeight: 'bold', marginTop: SPACING.sm, fontSize: FONT_SIZES.md }}>
+                                                No Catalog Items Listed
+                                            </Text>
+                                            <Text style={{ color: colors.textSecondary, textAlign: 'center', marginTop: 4, fontSize: FONT_SIZES.sm }}>
+                                                This vendor has not published items in their catalog yet.
+                                            </Text>
+                                        </View>
+                                    ) : (
+                                        <View style={{ gap: SPACING.sm }}>
+                                            {catalogItems.map((item) => (
+                                                <View key={item.id} style={{ backgroundColor: colors.surface, borderRadius: BORDER_RADIUS.md, borderWidth: 1, borderColor: colors.border, padding: 12 }}>
+                                                    <View style={{ flexDirection: 'row', gap: 12 }}>
+                                                        {item.imageUrl ? (
+                                                            <Image source={{ uri: item.imageUrl }} style={{ width: 74, height: 74, borderRadius: BORDER_RADIUS.sm, backgroundColor: colors.surfaceLight }} />
                                                         ) : (
-                                                            <View style={styles.reviewerAvatar}>
-                                                                <Text style={styles.reviewerInitial}>
-                                                                    {review.reviewerName?.charAt(0).toUpperCase() || 'A'}
-                                                                </Text>
+                                                            <View style={{ width: 74, height: 74, borderRadius: BORDER_RADIUS.sm, backgroundColor: `${colors.primary}15`, alignItems: 'center', justifyContent: 'center' }}>
+                                                                <Ionicons name="pricetag-outline" size={28} color={colors.primary} />
                                                             </View>
                                                         )}
-                                                        <AvatarVerificationBadge
-                                                            isVerified={Boolean(review.isVerified)}
-                                                            isAdmin={Boolean(review.isAdmin)}
-                                                            size={12}
-                                                        />
+                                                        <View style={{ flex: 1 }}>
+                                                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                                                                <Text style={{ color: colors.textPrimary, fontWeight: 'bold', fontSize: FONT_SIZES.md, flex: 1, marginRight: 6 }}>
+                                                                    {item.name}
+                                                                </Text>
+                                                                <Text style={{ color: colors.primary, fontWeight: '800', fontSize: FONT_SIZES.md }}>
+                                                                    ₦{Number(item.price || 0).toLocaleString()}
+                                                                </Text>
+                                                            </View>
+                                                            {item.section ? (
+                                                                <View style={{ alignSelf: 'flex-start', backgroundColor: `${colors.primary}15`, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, marginTop: 3 }}>
+                                                                    <Text style={{ fontSize: 10, color: colors.primary, fontWeight: '700' }}>
+                                                                        {item.section}
+                                                                    </Text>
+                                                                </View>
+                                                            ) : null}
+                                                            {item.description ? (
+                                                                <Text style={{ color: colors.textSecondary, fontSize: FONT_SIZES.xs, marginTop: 4 }} numberOfLines={2}>
+                                                                    {item.description}
+                                                                </Text>
+                                                            ) : null}
+                                                        </View>
                                                     </View>
-                                                    <View style={styles.reviewerInfo}>
-                                                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                                                            <Text style={[styles.reviewerName, { flexShrink: 1 }]}>{review.reviewerName}</Text>
-                                                            <VerificationBadgeInline
+
+                                                    {/* Action Row */}
+                                                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: colors.border }}>
+                                                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                                                            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: item.inStock !== false ? '#10B981' : '#EF4444' }} />
+                                                            <Text style={{ fontSize: 11, color: item.inStock !== false ? '#10B981' : '#EF4444', fontWeight: '600' }}>
+                                                                {item.inStock !== false ? 'In Stock' : 'Out of Stock'}
+                                                            </Text>
+                                                        </View>
+
+                                                        <View style={{ flexDirection: 'row', gap: SPACING.sm }}>
+                                                            <TouchableOpacity
+                                                                style={{
+                                                                    flexDirection: 'row',
+                                                                    alignItems: 'center',
+                                                                    gap: 4,
+                                                                    backgroundColor: colors.surfaceLight,
+                                                                    paddingHorizontal: 10,
+                                                                    paddingVertical: 6,
+                                                                    borderRadius: BORDER_RADIUS.sm,
+                                                                    borderWidth: 1,
+                                                                    borderColor: colors.border,
+                                                                }}
+                                                                onPress={() => {
+                                                                    addToCart({
+                                                                        id: item.id,
+                                                                        postId: item.id,
+                                                                        title: item.name,
+                                                                        price: item.price,
+                                                                        mediaUrl: item.imageUrl,
+                                                                        vendorId: vendor.uid || vendor.id || vendorId,
+                                                                        vendorName: vendor.businessName,
+                                                                    }, user?.uid);
+                                                                    Alert.alert('Saved to Cart 🛒', `${item.name} added to your cart!`);
+                                                                }}
+                                                            >
+                                                                <Ionicons name="cart-outline" size={14} color={colors.textPrimary} />
+                                                                <Text style={{ fontSize: 12, fontWeight: '600', color: colors.textPrimary }}>Save</Text>
+                                                            </TouchableOpacity>
+
+                                                            <TouchableOpacity
+                                                                style={{
+                                                                    flexDirection: 'row',
+                                                                    alignItems: 'center',
+                                                                    gap: 4,
+                                                                    backgroundColor: '#10B981',
+                                                                    paddingHorizontal: 12,
+                                                                    paddingVertical: 6,
+                                                                    borderRadius: BORDER_RADIUS.sm,
+                                                                }}
+                                                                onPress={() => {
+                                                                    setSelectedProductForOrder({
+                                                                        id: item.id,
+                                                                        title: item.name,
+                                                                        price: item.price,
+                                                                        image: item.imageUrl,
+                                                                        category: item.section || vendor.category,
+                                                                    });
+                                                                    setOrderModalVisible(true);
+                                                                }}
+                                                            >
+                                                                <Ionicons name="flash" size={13} color="#FFFFFF" />
+                                                                <Text style={{ fontSize: 12, fontWeight: '700', color: '#FFFFFF' }}>Order Now ⚡</Text>
+                                                            </TouchableOpacity>
+                                                        </View>
+                                                    </View>
+                                                </View>
+                                            ))}
+                                        </View>
+                                    )}
+                                </View>
+                            )}
+
+                            {activeTab === 'posts' && (
+                                <View>
+                                    {postsLoading ? (
+                                        <ActivityIndicator size="small" color={colors.primary} style={{ marginVertical: SPACING.lg }} />
+                                    ) : posts.length === 0 ? (
+                                        <View style={{ alignItems: 'center', paddingVertical: SPACING.xl }}>
+                                            <Ionicons name="images-outline" size={40} color={colors.textTertiary} />
+                                            <Text style={{ color: colors.textSecondary, marginTop: SPACING.sm, fontSize: FONT_SIZES.sm }}>
+                                                No products or showcase published yet.
+                                            </Text>
+                                        </View>
+                                    ) : (
+                                        <View style={{ gap: SPACING.md }}>
+                                            {posts.map((post) => (
+                                                <View key={post.id} style={{ backgroundColor: colors.surface, borderRadius: BORDER_RADIUS.md, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' }}>
+                                                    <View style={{ position: 'relative' }}>
+                                                        <Image
+                                                            source={{ uri: post.mediaUrl || post.thumbnailUrl || 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=400' }}
+                                                            style={{ width: '100%', height: 220, resizeMode: 'cover', backgroundColor: colors.surfaceLight }}
+                                                        />
+                                                        {(post.type === 'reel' || post.type === 'showcase') && (
+                                                            <View style={{ position: 'absolute', top: 8, left: 8, backgroundColor: 'rgba(0,0,0,0.75)', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 12, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                                                                <Ionicons name="play" size={12} color="#fff" />
+                                                                <Text style={{ color: '#fff', fontSize: 10, fontWeight: 'bold' }}>SHOWCASE</Text>
+                                                            </View>
+                                                        )}
+                                                        {post.price !== undefined && post.price !== null && post.price !== '' && Number(post.price) > 0 ? (
+                                                            <View style={{ position: 'absolute', bottom: 8, right: 8, backgroundColor: colors.primary, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 }}>
+                                                                <Text style={{ color: colors.textInverse, fontWeight: 'bold', fontSize: 12 }}>
+                                                                    ₦{Number(post.price).toLocaleString()}
+                                                                </Text>
+                                                            </View>
+                                                        ) : null}
+                                                    </View>
+                                                    <View style={{ padding: SPACING.md }}>
+                                                        <Text style={{ fontSize: FONT_SIZES.sm, color: colors.textPrimary, lineHeight: 20 }}>
+                                                            {post.caption}
+                                                        </Text>
+                                                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: SPACING.sm, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: SPACING.xs }}>
+                                                            <View style={{ flexDirection: 'row', gap: SPACING.md }}>
+                                                                <Text style={{ fontSize: 12, color: colors.textSecondary }}>❤️ {post.likesCount || 0} likes</Text>
+                                                                <TouchableOpacity onPress={() => handleOpenComments(post)} activeOpacity={0.7}>
+                                                                    <Text style={{ fontSize: 12, color: colors.primary, fontWeight: '600' }}>💬 {post.commentsCount || 0} comments</Text>
+                                                                </TouchableOpacity>
+                                                            </View>
+                                                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACING.sm }}>
+                                                                {post.price ? (
+                                                                    <>
+                                                                        <TouchableOpacity
+                                                                            style={{
+                                                                                flexDirection: 'row',
+                                                                                alignItems: 'center',
+                                                                                gap: 4,
+                                                                                backgroundColor: '#10B981',
+                                                                                paddingHorizontal: 8,
+                                                                                paddingVertical: 4,
+                                                                                borderRadius: BORDER_RADIUS.sm,
+                                                                            }}
+                                                                            onPress={() => {
+                                                                                setSelectedProductForOrder({
+                                                                                    id: post.id,
+                                                                                    title: post.caption?.slice(0, 50) || 'Product Item',
+                                                                                    price: post.price,
+                                                                                    image: post.mediaUrl || post.thumbnailUrl,
+                                                                                    category: vendor.category || 'Product',
+                                                                                });
+                                                                                setOrderModalVisible(true);
+                                                                            }}
+                                                                        >
+                                                                            <Ionicons name="flash" size={12} color="#FFFFFF" />
+                                                                            <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#FFFFFF' }}>Order ⚡</Text>
+                                                                        </TouchableOpacity>
+
+                                                                        <TouchableOpacity
+                                                                            style={{
+                                                                                flexDirection: 'row',
+                                                                                alignItems: 'center',
+                                                                                gap: 4,
+                                                                                backgroundColor: colors.primary,
+                                                                                paddingHorizontal: 8,
+                                                                                paddingVertical: 4,
+                                                                                borderRadius: BORDER_RADIUS.sm,
+                                                                            }}
+                                                                            onPress={() => {
+                                                                                addToCart({
+                                                                                    id: post.id,
+                                                                                    postId: post.id,
+                                                                                    title: post.caption?.slice(0, 40) || 'Product Item',
+                                                                                    price: post.price,
+                                                                                    mediaUrl: post.mediaUrl,
+                                                                                    vendorId: vendor.uid || vendor.id,
+                                                                                    vendorName: vendor.businessName,
+                                                                                }, user?.uid);
+                                                                                Alert.alert('Saved to Cart 🛒', 'Item added to your saved cart!');
+                                                                            }}
+                                                                        >
+                                                                            <Ionicons name="cart-outline" size={14} color={colors.textInverse} />
+                                                                            <Text style={{ fontSize: 11, fontWeight: 'bold', color: colors.textInverse }}>Add</Text>
+                                                                        </TouchableOpacity>
+                                                                    </>
+                                                                ) : null}
+                                                                <TouchableOpacity onPress={() => setSelectedPostToShare(post)}>
+                                                                    <Ionicons name="share-social-outline" size={18} color={colors.primary} />
+                                                                </TouchableOpacity>
+                                                                {((user && (user.uid === vendor?.uid || user.uid === vendor?.id || user.uid === post.vendorId)) || userRole === 'admin') && (
+                                                                    <TouchableOpacity
+                                                                        style={{ padding: 4, marginLeft: 2 }}
+                                                                        onPress={() => handleDeletePost(post.id)}
+                                                                    >
+                                                                        <Ionicons name="trash-outline" size={18} color={colors.error} />
+                                                                    </TouchableOpacity>
+                                                                )}
+                                                            </View>
+                                                        </View>
+                                                    </View>
+                                                </View>
+                                            ))}
+                                        </View>
+                                    )}
+                                </View>
+                            )}
+
+                            {activeTab === 'reviews' && (
+                                <View>
+                                    <View style={[styles.reviewCta, isOwnStore && styles.hidden]}>
+                                        <Text style={styles.reviewCtaText}>Have you utilized this vendor?</Text>
+                                        <TouchableOpacity
+                                            style={styles.writeReviewBtn}
+                                            onPress={() => openWriteReview()}
+                                        >
+                                            <Text style={styles.writeReviewBtnText}>Write a Review</Text>
+                                        </TouchableOpacity>
+                                    </View>
+
+                                    {/* Reviews List */}
+                                    {reviewsLoading ? (
+                                        <ActivityIndicator size="small" color={colors.primary} style={{ marginTop: SPACING.md }} />
+                                    ) : reviews.length > 0 ? (
+                                        <View style={styles.reviewsList}>
+                                            {reviews.map((review) => (
+                                                <View key={review.id} style={styles.reviewCard}>
+                                                    <View style={styles.reviewHeader}>
+                                                        <View style={{ position: 'relative' }}>
+                                                            {review.reviewerAvatar || review.clientAvatar || review.userAvatar ? (
+                                                                <Image
+                                                                    source={{ uri: review.reviewerAvatar || review.clientAvatar || review.userAvatar }}
+                                                                    style={styles.reviewerAvatar}
+                                                                />
+                                                            ) : (
+                                                                <View style={styles.reviewerAvatar}>
+                                                                    <Text style={styles.reviewerInitial}>
+                                                                        {review.reviewerName?.charAt(0).toUpperCase() || 'A'}
+                                                                    </Text>
+                                                                </View>
+                                                            )}
+                                                            <AvatarVerificationBadge
                                                                 isVerified={Boolean(review.isVerified)}
                                                                 isAdmin={Boolean(review.isAdmin)}
                                                                 size={12}
                                                             />
                                                         </View>
-                                                        <Text style={styles.reviewDate}>
-                                                            {new Date(review.createdAt).toLocaleDateString()}
-                                                        </Text>
+                                                        <View style={styles.reviewerInfo}>
+                                                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                                                                <Text style={[styles.reviewerName, { flexShrink: 1 }]}>{review.reviewerName}</Text>
+                                                                <VerificationBadgeInline
+                                                                    isVerified={Boolean(review.isVerified)}
+                                                                    isAdmin={Boolean(review.isAdmin)}
+                                                                    size={12}
+                                                                />
+                                                            </View>
+                                                            <Text style={styles.reviewDate}>
+                                                                {new Date(review.createdAt).toLocaleDateString()}
+                                                            </Text>
+                                                        </View>
+                                                        <View style={styles.reviewRating}>
+                                                            <Text style={styles.ratingStars}>
+                                                                {'⭐'.repeat(review.rating)}
+                                                            </Text>
+                                                        </View>
                                                     </View>
-                                                    <View style={styles.reviewRating}>
-                                                        <Text style={styles.ratingStars}>
-                                                            {'⭐'.repeat(review.rating)}
-                                                        </Text>
-                                                    </View>
-                                                </View>
-                                                {review.comment ? (
-                                                    <Text style={styles.reviewComment}>{review.comment}</Text>
-                                                ) : null}
-                                                <ReviewReply
-                                                    vendorId={vendor?.uid || vendor?.id || vendorId}
-                                                    reviewId={review.id}
-                                                    reply={review.vendorReply}
-                                                    canReply={Boolean(user?.uid && (user.uid === (vendor?.uid || vendor?.id || vendorId) || userRole === 'admin'))}
-                                                    businessName={vendor?.businessName}
-                                                    onChange={(vendorReply) => setReviews(prev => prev.map(r => r.id === review.id ? { ...r, vendorReply } : r))}
-                                                />
-                                                {user?.uid && review.clientId === user.uid ? (
-                                                    <TouchableOpacity
-                                                        onPress={() => Alert.alert('Delete your review?', 'Your rating will be removed from this business.', [
-                                                            { text: 'Cancel', style: 'cancel' },
-                                                            {
-                                                                text: 'Delete',
-                                                                style: 'destructive',
-                                                                onPress: async () => {
-                                                                    try {
-                                                                        await clientAPI.deleteReview(user.uid, vendorId);
-                                                                        fetchReviews();
-                                                                        fetchVendorDetails(); // rating changes
-                                                                    } catch (e: any) {
-                                                                        Alert.alert('Could not delete', e?.response?.data?.error || 'Please try again.');
-                                                                    }
+                                                    {review.comment ? (
+                                                        <Text style={styles.reviewComment}>{review.comment}</Text>
+                                                    ) : null}
+                                                    <ReviewReply
+                                                        vendorId={vendor?.uid || vendor?.id || vendorId}
+                                                        reviewId={review.id}
+                                                        reply={review.vendorReply}
+                                                        canReply={Boolean(user?.uid && (user.uid === (vendor?.uid || vendor?.id || vendorId) || userRole === 'admin'))}
+                                                        businessName={vendor?.businessName}
+                                                        onChange={(vendorReply) => setReviews(prev => prev.map(r => r.id === review.id ? { ...r, vendorReply } : r))}
+                                                    />
+                                                    {user?.uid && review.clientId === user.uid ? (
+                                                        <TouchableOpacity
+                                                            onPress={() => Alert.alert('Delete your review?', 'Your rating will be removed from this business.', [
+                                                                { text: 'Cancel', style: 'cancel' },
+                                                                {
+                                                                    text: 'Delete',
+                                                                    style: 'destructive',
+                                                                    onPress: async () => {
+                                                                        try {
+                                                                            await clientAPI.deleteReview(user.uid, vendorId);
+                                                                            fetchReviews();
+                                                                            fetchVendorDetails(); // rating changes
+                                                                        } catch (e: any) {
+                                                                            Alert.alert('Could not delete', e?.response?.data?.error || 'Please try again.');
+                                                                        }
+                                                                    },
                                                                 },
-                                                            },
-                                                        ])}
-                                                        accessibilityRole="button"
-                                                        style={{ flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-end', marginTop: SPACING.xs, padding: 6, minHeight: 32 }}
-                                                    >
-                                                        <Ionicons name="trash-outline" size={14} color={colors.textTertiary} />
-                                                        <Text style={{ fontSize: 12, color: colors.textTertiary }}>Delete my review</Text>
-                                                    </TouchableOpacity>
-                                                ) : null}
-                                            </View>
-                                        ))}
-                                    </View>
-                                ) : (
-                                    <Text style={styles.bodyText}>Be the first to review!</Text>
-                                )}
-                            </View>
-                        )}
+                                                            ])}
+                                                            accessibilityRole="button"
+                                                            style={{ flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-end', marginTop: SPACING.xs, padding: 6, minHeight: 32 }}
+                                                        >
+                                                            <Ionicons name="trash-outline" size={14} color={colors.textTertiary} />
+                                                            <Text style={{ fontSize: 12, color: colors.textTertiary }}>Delete my review</Text>
+                                                        </TouchableOpacity>
+                                                    ) : null}
+                                                </View>
+                                            ))}
+                                        </View>
+                                    ) : (
+                                        <Text style={styles.bodyText}>Be the first to review!</Text>
+                                    )}
+                                </View>
+                            )}
 
-                        {activeTab === 'docs' && (
-                            <View>
-                                {menuDocsLoading ? (
-                                    <ActivityIndicator size="small" color={colors.primary} style={{ marginVertical: SPACING.lg }} />
-                                ) : menuDocuments.length === 0 ? (
-                                    <View style={{ alignItems: 'center', paddingVertical: SPACING.xl }}>
-                                        <Ionicons name="document-text-outline" size={40} color={colors.textTertiary} />
-                                        <Text style={{ color: colors.textSecondary, marginTop: SPACING.sm, fontSize: FONT_SIZES.sm, textAlign: 'center' }}>
-                                            No menus or documents available yet.
-                                        </Text>
-                                    </View>
-                                ) : (
-                                    <View style={{ gap: SPACING.sm }}>
-                                        <Text style={{ fontSize: FONT_SIZES.sm, color: colors.textSecondary, marginBottom: SPACING.xs }}>
-                                            📄 {menuDocuments.length} document{menuDocuments.length !== 1 ? 's' : ''} available
-                                        </Text>
-                                        {menuDocuments.map((doc: any) => (
-                                            <TouchableOpacity
-                                                key={doc.id}
-                                                style={{
-                                                    flexDirection: 'row',
-                                                    alignItems: 'center',
-                                                    backgroundColor: colors.surface,
-                                                    borderWidth: 1,
-                                                    borderColor: colors.border,
-                                                    borderRadius: BORDER_RADIUS.md,
-                                                    padding: SPACING.md,
-                                                }}
-                                                onPress={() => {
-                                                    if (doc.url) {
-                                                        Linking.openURL(doc.url).catch(() => {
-                                                            Alert.alert('Error', 'Unable to open this document.');
-                                                        });
-                                                    }
-                                                }}
-                                                activeOpacity={0.7}
-                                            >
-                                                <View style={{
-                                                    width: 44,
-                                                    height: 44,
-                                                    borderRadius: 10,
-                                                    backgroundColor: '#FF634715',
-                                                    justifyContent: 'center',
-                                                    alignItems: 'center',
-                                                    marginRight: SPACING.md,
-                                                }}>
-                                                    <Ionicons name="document-text" size={24} color="#FF6347" />
-                                                </View>
-                                                <View style={{ flex: 1 }}>
-                                                    <Text style={{ fontSize: FONT_SIZES.md, fontWeight: '700', color: colors.textPrimary }}>{doc.title}</Text>
-                                                    <Text style={{ fontSize: 11, color: colors.textTertiary, marginTop: 2 }}>
-                                                        PDF · Added {new Date(doc.uploadedAt).toLocaleDateString()}
-                                                    </Text>
-                                                </View>
-                                                <View style={{
-                                                    backgroundColor: `${colors.primary}15`,
-                                                    paddingHorizontal: 10,
-                                                    paddingVertical: 5,
-                                                    borderRadius: BORDER_RADIUS.round,
-                                                }}>
-                                                    <Ionicons name="open-outline" size={16} color={colors.primary} />
-                                                </View>
-                                            </TouchableOpacity>
-                                        ))}
-                                    </View>
-                                )}
-                            </View>
-                        )}
+                            {activeTab === 'docs' && (
+                                <View>
+                                    {menuDocsLoading ? (
+                                        <ActivityIndicator size="small" color={colors.primary} style={{ marginVertical: SPACING.lg }} />
+                                    ) : menuDocuments.length === 0 ? (
+                                        <View style={{ alignItems: 'center', paddingVertical: SPACING.xl }}>
+                                            <Ionicons name="document-text-outline" size={40} color={colors.textTertiary} />
+                                            <Text style={{ color: colors.textSecondary, marginTop: SPACING.sm, fontSize: FONT_SIZES.sm, textAlign: 'center' }}>
+                                                No menus or documents available yet.
+                                            </Text>
+                                        </View>
+                                    ) : (
+                                        <View style={{ gap: SPACING.sm }}>
+                                            <Text style={{ fontSize: FONT_SIZES.sm, color: colors.textSecondary, marginBottom: SPACING.xs }}>
+                                                📄 {menuDocuments.length} document{menuDocuments.length !== 1 ? 's' : ''} available
+                                            </Text>
+                                            {menuDocuments.map((doc: any) => (
+                                                <TouchableOpacity
+                                                    key={doc.id}
+                                                    style={{
+                                                        flexDirection: 'row',
+                                                        alignItems: 'center',
+                                                        backgroundColor: colors.surface,
+                                                        borderWidth: 1,
+                                                        borderColor: colors.border,
+                                                        borderRadius: BORDER_RADIUS.md,
+                                                        padding: SPACING.md,
+                                                    }}
+                                                    onPress={() => {
+                                                        if (doc.url) {
+                                                            Linking.openURL(doc.url).catch(() => {
+                                                                Alert.alert('Error', 'Unable to open this document.');
+                                                            });
+                                                        }
+                                                    }}
+                                                    activeOpacity={0.7}
+                                                >
+                                                    <View style={{
+                                                        width: 44,
+                                                        height: 44,
+                                                        borderRadius: 10,
+                                                        backgroundColor: '#FF634715',
+                                                        justifyContent: 'center',
+                                                        alignItems: 'center',
+                                                        marginRight: SPACING.md,
+                                                    }}>
+                                                        <Ionicons name="document-text" size={24} color="#FF6347" />
+                                                    </View>
+                                                    <View style={{ flex: 1 }}>
+                                                        <Text style={{ fontSize: FONT_SIZES.md, fontWeight: '700', color: colors.textPrimary }}>{doc.title}</Text>
+                                                        <Text style={{ fontSize: 11, color: colors.textTertiary, marginTop: 2 }}>
+                                                            PDF · Added {new Date(doc.uploadedAt).toLocaleDateString()}
+                                                        </Text>
+                                                    </View>
+                                                    <View style={{
+                                                        backgroundColor: `${colors.primary}15`,
+                                                        paddingHorizontal: 10,
+                                                        paddingVertical: 5,
+                                                        borderRadius: BORDER_RADIUS.round,
+                                                    }}>
+                                                        <Ionicons name="open-outline" size={16} color={colors.primary} />
+                                                    </View>
+                                                </TouchableOpacity>
+                                            ))}
+                                        </View>
+                                    )}
+                                </View>
+                            )}
+                        </View>
                     </View>
-                </View>
-            </ScrollView>
-            <CallOptionModal
-                visible={callModalVisible}
-                vendor={vendor}
-                onClose={() => setCallModalVisible(false)}
-                navigation={navigation}
-            />
-            <SharePostModal
-                visible={!!selectedPostToShare}
-                onClose={() => setSelectedPostToShare(null)}
-                post={selectedPostToShare ? {
-                    id: selectedPostToShare.id,
-                    vendorName: vendor?.businessName || 'Vendor',
-                    caption: selectedPostToShare.caption,
-                    price: selectedPostToShare.price,
-                    currency: selectedPostToShare.currency,
-                    mediaUrl: selectedPostToShare.mediaUrl,
-                    vendorId: vendor?.uid || vendor?.id,
-                } : null}
-            />
-
-            {/* Comments (with replies) */}
-            <CommentsSheet
-                visible={commentModalVisible}
-                post={activePostForComments}
-                onClose={() => setCommentModalVisible(false)}
-                onCountChange={handleCommentCount}
-                navigation={navigation}
-            />
-
-            {/* Direct Order Placement Modal */}
-            {selectedProductForOrder && (
-                <PlaceOrderModal
-                    visible={orderModalVisible}
-                    onClose={() => {
-                        setOrderModalVisible(false);
-                        setSelectedProductForOrder(null);
-                    }}
-                    vendorId={vendor?.uid || vendor?.id || vendorId}
-                    vendorName={vendor?.businessName || 'Vendor'}
-                    vendorImage={vendor?.businessImage || vendor?.business_image}
-                    product={selectedProductForOrder}
+                </ScrollView>
+                <CallOptionModal
+                    visible={callModalVisible}
+                    vendor={vendor}
+                    onClose={() => setCallModalVisible(false)}
                     navigation={navigation}
                 />
-            )}
+                <SharePostModal
+                    visible={!!selectedPostToShare}
+                    onClose={() => setSelectedPostToShare(null)}
+                    post={selectedPostToShare ? {
+                        id: selectedPostToShare.id,
+                        vendorName: vendor?.businessName || 'Vendor',
+                        caption: selectedPostToShare.caption,
+                        price: selectedPostToShare.price,
+                        currency: selectedPostToShare.currency,
+                        mediaUrl: selectedPostToShare.mediaUrl,
+                        vendorId: vendor?.uid || vendor?.id,
+                    } : null}
+                />
 
-            {/* Safety & UGC Moderation Report Modal */}
-            <ReportModal
-                visible={reportModalVisible}
-                onClose={() => setReportModalVisible(false)}
-                targetType="vendor"
-                targetId={vendor?.uid || vendor?.id || vendorId}
-                targetUserId={vendor?.uid || vendor?.id || vendorId}
-                targetTitle={vendor?.businessName}
-            />
-        </View>
+                {/* Comments (with replies) */}
+                <CommentsSheet
+                    visible={commentModalVisible}
+                    post={activePostForComments}
+                    onClose={() => setCommentModalVisible(false)}
+                    onCountChange={handleCommentCount}
+                    navigation={navigation}
+                />
+
+                {/* Direct Order Placement Modal */}
+                {selectedProductForOrder && (
+                    <PlaceOrderModal
+                        visible={orderModalVisible}
+                        onClose={() => {
+                            setOrderModalVisible(false);
+                            setSelectedProductForOrder(null);
+                        }}
+                        vendorId={vendor?.uid || vendor?.id || vendorId}
+                        vendorName={vendor?.businessName || 'Vendor'}
+                        vendorImage={vendor?.businessImage || vendor?.business_image}
+                        product={selectedProductForOrder}
+                        navigation={navigation}
+                    />
+                )}
+
+                {/* Safety & UGC Moderation Report Modal */}
+                <ReportModal
+                    visible={reportModalVisible}
+                    onClose={() => setReportModalVisible(false)}
+                    targetType="vendor"
+                    targetId={vendor?.uid || vendor?.id || vendorId}
+                    targetUserId={vendor?.uid || vendor?.id || vendorId}
+                    targetTitle={vendor?.businessName}
+                />
+            </View>
+        </KeyboardAvoidingView>
     );
 }
 

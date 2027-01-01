@@ -6,7 +6,6 @@ import {
     FlatList,
     TextInput,
     TouchableOpacity,
-    KeyboardAvoidingView,
     Platform,
     ActivityIndicator,
     Animated,
@@ -15,6 +14,7 @@ import {
     Linking,
     ScrollView,
 } from 'react-native';
+import { KeyboardAvoidingView } from '../components/Keyboard';
 // Cached, downscaled images (expo-image) with the same props as React Native Image
 import { Image } from '../components/CachedImage';
 import { SafeAreaView } from 'react-native-safe-area-context';

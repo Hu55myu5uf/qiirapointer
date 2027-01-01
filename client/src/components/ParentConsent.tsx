@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Modal, View, Text, StyleSheet, TouchableOpacity, TextInput, ActivityIndicator, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
+import { Modal, View, Text, StyleSheet, TouchableOpacity, TextInput, ActivityIndicator, ScrollView, Platform } from 'react-native';
+import { KeyboardAvoidingView, KeyboardScroll } from './Keyboard';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../context/ThemeContext';
@@ -44,7 +45,7 @@ export function ConsentPromptModal() {
         <Modal visible={promptVisible} transparent animationType="fade" onRequestClose={closePrompt} statusBarTranslucent>
             <KeyboardAvoidingView style={styles.backdrop} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
                 <View style={[styles.card, { marginBottom: insets.bottom }]}>
-                    <ScrollView contentContainerStyle={{ gap: 10 }} keyboardShouldPersistTaps="handled">
+                    <KeyboardScroll contentContainerStyle={{ gap: 10 }} keyboardShouldPersistTaps="handled">
                         <View style={styles.icon}><Ionicons name="people-outline" size={30} color={colors.primary} /></View>
                         <Text style={styles.title}>Ask a parent or guardian</Text>
                         <Text style={styles.text}>
@@ -107,7 +108,7 @@ export function ConsentPromptModal() {
                                 </View>
                             </>
                         )}
-                    </ScrollView>
+                    </KeyboardScroll>
                     {!method ? (
                         <TouchableOpacity style={[styles.btn, styles.ghost, { marginTop: 12, flex: 0 }]} onPress={closePrompt} accessibilityRole="button">
                             <Text style={styles.ghostText}>Close</Text>
@@ -163,7 +164,7 @@ export function ParentRequestsModal() {
         <Modal visible={parentVisible} transparent animationType="fade" onRequestClose={closeParent} statusBarTranslucent>
             <View style={styles.backdrop}>
                 <View style={[styles.card, { marginBottom: insets.bottom, maxHeight: '85%' }]}>
-                    <ScrollView contentContainerStyle={{ gap: 10 }}>
+                    <KeyboardScroll contentContainerStyle={{ gap: 10 }}>
                         <Text style={styles.title}>Parent or guardian consent</Text>
                         {requests === null ? <ActivityIndicator color={colors.primary} /> : null}
 
@@ -216,7 +217,7 @@ export function ParentRequestsModal() {
                                 ))}
                             </>
                         )}
-                    </ScrollView>
+                    </KeyboardScroll>
                     {!answering ? (
                         <TouchableOpacity style={[styles.btn, styles.ghost, { marginTop: 12, flex: 0 }]} onPress={closeParent}><Text style={styles.ghostText}>Close</Text></TouchableOpacity>
                     ) : null}

@@ -9,11 +9,11 @@ import {
     ActivityIndicator,
     Alert,
     Platform,
-    KeyboardAvoidingView,
     StatusBar,
     FlatList,
     Switch,
 } from 'react-native';
+import { KeyboardAvoidingView, KeyboardScroll } from '../components/Keyboard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 // Cached, downscaled images (expo-image) with the same props as React Native Image
 import { Image } from '../components/CachedImage';
@@ -305,7 +305,7 @@ export default function CreatePostScreen({ navigation }: any) {
                 </TouchableOpacity>
             </View>
 
-            <ScrollView contentContainerStyle={styles.scrollContent}>
+            <KeyboardScroll contentContainerStyle={styles.scrollContent}>
                 {/* Post Type Selector */}
                 <View style={styles.typeSelector}>
                     <TouchableOpacity
@@ -543,7 +543,7 @@ export default function CreatePostScreen({ navigation }: any) {
 
                 {/* Bottom spacer */}
                 <View style={{ height: 40 }} />
-            </ScrollView>
+            </KeyboardScroll>
         </KeyboardAvoidingView>
     );
 }

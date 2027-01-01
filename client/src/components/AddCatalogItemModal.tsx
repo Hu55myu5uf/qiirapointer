@@ -9,10 +9,10 @@ import {
     Alert,
     ActivityIndicator,
     ScrollView,
-    KeyboardAvoidingView,
     Platform,
     Switch,
 } from 'react-native';
+import { KeyboardAvoidingView, KeyboardScroll } from './Keyboard';
 // Cached, downscaled images (expo-image) with the same props as React Native Image
 import { Image } from './CachedImage';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -127,7 +127,7 @@ export default function AddCatalogItemModal({
                         </TouchableOpacity>
                     </View>
 
-                    <ScrollView showsVerticalScrollIndicator={false}>
+                    <KeyboardScroll showsVerticalScrollIndicator={false}>
                         {/* Image Uploader */}
                         <TouchableOpacity
                             style={[
@@ -245,7 +245,7 @@ export default function AddCatalogItemModal({
                                 </>
                             )}
                         </TouchableOpacity>
-                    </ScrollView>
+                    </KeyboardScroll>
                 </View>
             {composer.editor}
             </KeyboardAvoidingView>

@@ -1,6 +1,9 @@
 package expo.modules.callaudio
 
+import android.app.PendingIntent
 import android.app.PictureInPictureParams
+import android.app.RemoteAction
+import android.graphics.drawable.Icon
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -108,7 +111,24 @@ class CallAudioModule : Module() {
       builder.setAutoEnterEnabled(autoEnter)
       builder.setSeamlessResizeEnabled(false)
     }
+    // A red "Hang up" button inside the floating window. It goes through the same path as the
+    // notification's Hang up (CallService), which tells the app to end the call.
+    hangupAction()?.let { builder.setActions(listOf(it)) }
     return builder.build()
+  }
+
+  @Suppress("NewApi")
+  private fun hangupAction(): RemoteAction? {
+    val ctx = ctxOrNull ?: return null
+    if (Build.VERSION.SDK_INT < 26) return null
+    return try {
+      val intent = Intent(ctx, CallService::class.java).setAction(CallService.ACTION_HANGUP)
+      val pending = PendingIntent.getService(ctx, 2, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+      val icon = Icon.createWithResource(ctx, android.R.drawable.ic_menu_close_clear_cancel)
+      RemoteAction(icon, "Hang up", "End the call", pending)
+    } catch (_: Exception) {
+      null
+    }
   }
 
   /** Allow (or stop) the call floating over other apps; Android 12+ then does it by itself on Home. */

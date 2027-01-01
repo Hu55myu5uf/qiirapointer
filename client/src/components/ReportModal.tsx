@@ -9,9 +9,9 @@ import {
     ActivityIndicator,
     Alert,
     ScrollView,
-    KeyboardAvoidingView,
-    Platform
+    Platform,
 } from 'react-native';
+import { KeyboardAvoidingView, KeyboardScroll } from './Keyboard';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTheme } from '../context/ThemeContext';
 import { SPACING, FONT_SIZES, BORDER_RADIUS } from '../constants/theme';
@@ -118,7 +118,7 @@ export default function ReportModal({
                         </TouchableOpacity>
                     </View>
 
-                    <ScrollView style={styles.body} showsVerticalScrollIndicator={false}>
+                    <KeyboardScroll style={styles.body} showsVerticalScrollIndicator={false}>
                         {targetTitle ? (
                             <View style={[styles.targetBox, { backgroundColor: colors.background, borderColor: colors.border }]}>
                                 <Text style={[styles.targetLabel, { color: colors.textSecondary }]}>Reporting:</Text>
@@ -185,7 +185,7 @@ export default function ReportModal({
                         <Text style={[styles.disclaimer, { color: colors.textTertiary }]}>
                             False or abusive reporting violates Pointer Terms of Service. Reports are reviewed by our safety team within 24 hours.
                         </Text>
-                    </ScrollView>
+                    </KeyboardScroll>
 
                     {/* Footer */}
                     <View style={[styles.footer, { borderTopColor: colors.border }]}>

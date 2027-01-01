@@ -14,10 +14,10 @@ import {
     Alert,
     useWindowDimensions,
     StatusBar,
-    KeyboardAvoidingView,
     Animated,
     TouchableWithoutFeedback,
 } from 'react-native';
+import { KeyboardAvoidingView, KeyboardScroll } from '../components/Keyboard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 // Cached, downscaled images (expo-image) with the same props as React Native Image
 import { Image } from '../components/CachedImage';
@@ -1280,7 +1280,7 @@ export default function ExploreScreen({ navigation, route }: any) {
                             </TouchableOpacity>
                         </View>
 
-                        <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false}>
+                        <KeyboardScroll style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false}>
                             {/* Flair / Category Selector */}
                             <Text style={styles.modalSectionLabel}>Post Type</Text>
                             <View style={styles.flairSelectorRow}>
@@ -1432,7 +1432,7 @@ export default function ExploreScreen({ navigation, route }: any) {
                                     {clientPostImage ? 'Change Photo (Camera / Gallery)' : 'Add Photo (Snap or Gallery)'}
                                 </Text>
                             </TouchableOpacity>
-                        </ScrollView>
+                        </KeyboardScroll>
 
                         {/* Submit Button */}
                         <TouchableOpacity

@@ -5,12 +5,12 @@ import {
     TextInput,
     TouchableOpacity,
     StyleSheet,
-    KeyboardAvoidingView,
     Platform,
     ScrollView,
     Alert,
     ActivityIndicator,
 } from 'react-native';
+import { KeyboardAvoidingView, KeyboardScroll } from '../components/Keyboard';
 import { signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { auth } from '../config/firebase';
 import { useAuthStore } from '../store/authStore';
@@ -92,7 +92,7 @@ export default function LoginScreen({ navigation }: any) {
             style={styles.container}
             behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         >
-            <ScrollView contentContainerStyle={styles.scrollContent}>
+            <KeyboardScroll contentContainerStyle={styles.scrollContent}>
                 <View style={styles.header}>
                     <Text style={styles.title}>{IS_ADMIN_SITE ? 'Pointer Admin' : 'Welcome Back!'}</Text>
                     <Text style={styles.subtitle}>{IS_ADMIN_SITE ? 'Sign in with your admin account' : 'Sign in to continue'}</Text>
@@ -187,7 +187,7 @@ export default function LoginScreen({ navigation }: any) {
                     </>
                     )}
                 </View>
-            </ScrollView>
+            </KeyboardScroll>
         </KeyboardAvoidingView>
     );
 }

@@ -11,6 +11,7 @@ import {
     ActivityIndicator,
     Alert,
 } from 'react-native';
+import { KeyboardAvoidingView } from './Keyboard';
 // Cached, downscaled images (expo-image) with the same props as React Native Image
 import { Image } from './CachedImage';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -134,6 +135,7 @@ export default function SharePostModal({ visible, onClose, post, onRepost, onDow
 
     return (
         <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+            <KeyboardAvoidingView style={{ flex: 1 }}>
             <TouchableWithoutFeedback onPress={onClose}>
                 <View style={styles.overlay}>
                     <TouchableWithoutFeedback>
@@ -289,6 +291,7 @@ export default function SharePostModal({ visible, onClose, post, onRepost, onDow
                     </TouchableWithoutFeedback>
                 </View>
             </TouchableWithoutFeedback>
+            </KeyboardAvoidingView>
         </Modal>
     );
 }

@@ -8,11 +8,11 @@ import {
     ScrollView,
     Alert,
     ActivityIndicator,
-    KeyboardAvoidingView,
     Platform,
     Modal,
     FlatList,
 } from 'react-native';
+import { KeyboardAvoidingView, KeyboardScroll } from '../components/Keyboard';
 // Cached, downscaled images (expo-image) with the same props as React Native Image
 import { Image } from '../components/CachedImage';
 import { vendorAPI } from '../services/api';
@@ -91,7 +91,7 @@ export default function VendorProfileCompletionScreen({ route, navigation }: any
             style={styles.container}
             behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         >
-            <ScrollView contentContainerStyle={styles.scrollContent}>
+            <KeyboardScroll contentContainerStyle={styles.scrollContent}>
                 <View style={styles.header}>
                     <Text style={styles.title}>Complete Your Business Profile</Text>
                     <Text style={styles.subtitle}>
@@ -187,7 +187,7 @@ export default function VendorProfileCompletionScreen({ route, navigation }: any
                         <Text style={styles.skipButtonText}>Skip for Now</Text>
                     </TouchableOpacity>
                 </View>
-            </ScrollView>
+            </KeyboardScroll>
 
             {/* Category Picker Modal */}
             <CategoryPickerModal

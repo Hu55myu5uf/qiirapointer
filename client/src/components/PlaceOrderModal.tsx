@@ -9,9 +9,9 @@ import {
     Alert,
     ActivityIndicator,
     ScrollView,
-    KeyboardAvoidingView,
     Platform,
 } from 'react-native';
+import { KeyboardAvoidingView, KeyboardScroll } from './Keyboard';
 // Cached, downscaled images (expo-image) with the same props as React Native Image
 import { Image } from './CachedImage';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -149,7 +149,7 @@ export default function PlaceOrderModal({
                         </TouchableOpacity>
                     </View>
 
-                    <ScrollView showsVerticalScrollIndicator={false}>
+                    <KeyboardScroll showsVerticalScrollIndicator={false}>
                         {/* Product Card Preview */}
                         <View style={[styles.productCard, { backgroundColor: colors.surfaceLight, borderColor: colors.border }]}>
                             {product.image ? (
@@ -247,7 +247,7 @@ export default function PlaceOrderModal({
                                 </>
                             )}
                         </TouchableOpacity>
-                    </ScrollView>
+                    </KeyboardScroll>
                 </View>
             </KeyboardAvoidingView>
         </Modal>

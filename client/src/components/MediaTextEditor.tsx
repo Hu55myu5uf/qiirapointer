@@ -1,8 +1,17 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
-    Modal, View, Text, TouchableOpacity, StyleSheet, PanResponder, TextInput, useWindowDimensions,
-    KeyboardAvoidingView, Platform, ScrollView,
+    Modal,
+    View,
+    Text,
+    TouchableOpacity,
+    StyleSheet,
+    PanResponder,
+    TextInput,
+    useWindowDimensions,
+    Platform,
+    ScrollView,
 } from 'react-native';
+import { KeyboardAvoidingView } from './Keyboard';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useVideoPlayer, VideoView } from 'expo-video';

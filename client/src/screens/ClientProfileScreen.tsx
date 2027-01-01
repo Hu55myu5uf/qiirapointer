@@ -13,6 +13,7 @@ import {
     Platform,
     StatusBar,
 } from 'react-native';
+import { KeyboardScroll } from '../components/Keyboard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 // Cached, downscaled images (expo-image) with the same props as React Native Image
 import { Image } from '../components/CachedImage';
@@ -253,7 +254,7 @@ export default function ClientProfileScreen() {
                 </View>
             </BrandHeader>
 
-            <ScrollView contentContainerStyle={styles.content}>
+            <KeyboardScroll contentContainerStyle={styles.content}>
                 {/* Profile Image with Avatar Verification Badge */}
                 <TouchableOpacity
                     style={styles.avatarContainer}
@@ -427,7 +428,7 @@ export default function ClientProfileScreen() {
                     <Ionicons name="log-out-outline" size={20} color={theme === 'dark' ? '#FF8A80' : '#C62828'} />
                     <Text style={[styles.logoutButtonText, { color: theme === 'dark' ? '#FF8A80' : '#C62828' }]}>Log Out</Text>
                 </TouchableOpacity>
-            </ScrollView>
+            </KeyboardScroll>
 
             {/* Change Password Modal */}
             <ChangePasswordModal

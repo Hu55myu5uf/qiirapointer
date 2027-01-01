@@ -1,8 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import {
-    Modal, View, Text, TextInput, TouchableOpacity, StyleSheet, TouchableWithoutFeedback, ActivityIndicator,
-    KeyboardAvoidingView, Platform, Alert,
+    Modal,
+    View,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    StyleSheet,
+    TouchableWithoutFeedback,
+    ActivityIndicator,
+    Platform,
+    Alert,
 } from 'react-native';
+import { KeyboardAvoidingView } from './Keyboard';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../context/ThemeContext';

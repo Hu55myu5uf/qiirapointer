@@ -1,8 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-    View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, TextInput, RefreshControl,
-    Modal, Platform, KeyboardAvoidingView, Share,
+    View,
+    Text,
+    StyleSheet,
+    ScrollView,
+    TouchableOpacity,
+    ActivityIndicator,
+    TextInput,
+    RefreshControl,
+    Modal,
+    Platform,
+    Share,
 } from 'react-native';
+import { KeyboardAvoidingView, KeyboardScroll } from '../components/Keyboard';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect } from '@react-navigation/native';
 import DateTimePicker, { DateTimePickerAndroid } from '../components/DateTimePickerCompat';
@@ -184,7 +194,7 @@ export default function AdminPromotionsScreen({ navigation, route }: any) {
 
     return (
         <View style={styles.container}>
-            <ScrollView
+            <KeyboardScroll
                 contentContainerStyle={styles.content}
                 refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} colors={[colors.primary]} tintColor={colors.primary} />}
             >
@@ -298,7 +308,7 @@ export default function AdminPromotionsScreen({ navigation, route }: any) {
                         ) : null}
                     </View>
                 ))}
-            </ScrollView>
+            </KeyboardScroll>
 
             {creating && meta ? (
                 <CreatePromotion meta={meta} onClose={() => setCreating(false)}
@@ -416,7 +426,7 @@ function CreatePromotion({ meta, onClose, onCreated, initial }: {
                     <Text style={styles.modalTitle}>New promotion</Text>
                     <View style={{ width: 26 }} />
                 </View>
-                <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 40 }]} keyboardShouldPersistTaps="handled">
+                <KeyboardScroll contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 40 }]} keyboardShouldPersistTaps="handled">
                     {initial ? (
                         <>
                             <Text style={styles.label}>Promoting this {TYPE_LABEL[initial.type]?.toLowerCase() || 'item'}</Text>
@@ -532,7 +542,7 @@ function CreatePromotion({ meta, onClose, onCreated, initial }: {
                     <TouchableOpacity style={[styles.newBtn, (!ready || saving) && { opacity: 0.5 }]} disabled={!ready || saving} onPress={save}>
                         {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.btnText}>Create (then confirm payment)</Text>}
                     </TouchableOpacity>
-                </ScrollView>
+                </KeyboardScroll>
                 <CategoryPickerModal visible={showCategories} onClose={() => setShowCategories(false)} allowSubcategories={false}
                     title="Category" subtitle="Where this should show" selectedCategory={category}
                     onSelectCategory={(c) => { setCategory(c); setShowCategories(false); }} />
@@ -771,7 +781,7 @@ function PromotionRequests({ header, onAccepted }: { header: React.ReactNode; on
     };
 
     return (
-        <ScrollView contentContainerStyle={styles.content}>
+        <KeyboardScroll contentContainerStyle={styles.content}>
             {header}
             {!enabled ? (
                 <View style={styles.notice}>
@@ -825,7 +835,7 @@ function PromotionRequests({ header, onAccepted }: { header: React.ReactNode; on
                     </KeyboardAvoidingView>
                 </Modal>
             ) : null}
-        </ScrollView>
+        </KeyboardScroll>
     );
 }
 
@@ -943,7 +953,7 @@ function PushCampaigns({ header }: { header: React.ReactNode }) {
     useEffect(() => { load(); }, [load]);
 
     return (
-        <ScrollView contentContainerStyle={styles.content}>
+        <KeyboardScroll contentContainerStyle={styles.content}>
             {header}
             <View style={styles.notice}>
                 <Ionicons name="notifications-outline" size={18} color={colors.textPrimary} />
@@ -973,7 +983,7 @@ function PushCampaigns({ header }: { header: React.ReactNode }) {
                 </View>
             ))}
             {composing ? <ComposeCampaign onClose={() => setComposing(false)} onSent={() => { setComposing(false); load(); }} /> : null}
-        </ScrollView>
+        </KeyboardScroll>
     );
 }
 
@@ -1043,7 +1053,7 @@ function ComposeCampaign({ onClose, onSent }: { onClose: () => void; onSent: () 
                     <Text style={styles.modalTitle}>New push campaign</Text>
                     <View style={{ width: 26 }} />
                 </View>
-                <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 40 }]} keyboardShouldPersistTaps="handled">
+                <KeyboardScroll contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 40 }]} keyboardShouldPersistTaps="handled">
                     <Text style={styles.label}>Title</Text>
                     <TextInput style={styles.input} value={title} onChangeText={setTitle} maxLength={60} placeholder="e.g. Weekend sale at Mama Bakery" placeholderTextColor={colors.textTertiary} />
                     <Text style={styles.label}>Message</Text>
@@ -1099,7 +1109,7 @@ function ComposeCampaign({ onClose, onSent }: { onClose: () => void; onSent: () 
                     <TouchableOpacity style={[styles.newBtn, (!ready || sending) && { opacity: 0.5 }]} disabled={!ready || sending} onPress={send}>
                         {sending ? <ActivityIndicator color="#fff" /> : <Text style={styles.btnText}>Send now</Text>}
                     </TouchableOpacity>
-                </ScrollView>
+                </KeyboardScroll>
                 <CategoryPickerModal visible={showCategories} onClose={() => setShowCategories(false)} allowSubcategories={false}
                     title="Category" subtitle="People who saved stores in this category" selectedCategory={category}
                     onSelectCategory={(c) => { setCategory(c); setShowCategories(false); }} />

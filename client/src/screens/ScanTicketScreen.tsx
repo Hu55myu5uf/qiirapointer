@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, TextInput, ActivityIndicator, Vibration } from 'react-native';
+import { KeyboardAvoidingView } from '../components/Keyboard';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -64,45 +65,47 @@ export default function ScanTicketScreen({ route }: any) {
     }
 
     return (
-        <View style={styles.root}>
-            <CameraView
-                style={StyleSheet.absoluteFill}
-                facing="back"
-                barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-                onBarcodeScanned={result ? undefined : onScan}
-            />
-            <View style={styles.frame} pointerEvents="none" />
-            <View style={[styles.topInfo, { top: insets.top + 8 }]} pointerEvents="none">
-                <Text style={styles.text}>{count} checked in on this phone</Text>
-            </View>
+        <KeyboardAvoidingView style={{ flex: 1 }}>
+            <View style={styles.root}>
+                <CameraView
+                    style={StyleSheet.absoluteFill}
+                    facing="back"
+                    barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+                    onBarcodeScanned={result ? undefined : onScan}
+                />
+                <View style={styles.frame} pointerEvents="none" />
+                <View style={[styles.topInfo, { top: insets.top + 8 }]} pointerEvents="none">
+                    <Text style={styles.text}>{count} checked in on this phone</Text>
+                </View>
 
-            <View style={[styles.bottom, { paddingBottom: insets.bottom + 12 }]}>
-                {result ? (
-                    <TouchableOpacity style={[styles.result, { backgroundColor: result.ok ? '#0F9D58' : '#D93025' }]} onPress={() => setResult(null)} accessibilityRole="button" accessibilityLiveRegion="assertive">
-                        <Ionicons name={result.ok ? 'checkmark-circle' : 'close-circle'} size={44} color="#fff" />
-                        <View style={{ flex: 1 }}>
-                            <Text style={styles.resultTitle}>{result.title}</Text>
-                            {result.detail ? <Text style={styles.resultDetail}>{result.detail}</Text> : null}
-                            <Text style={styles.resultHint}>Tap to scan the next ticket</Text>
-                        </View>
-                    </TouchableOpacity>
-                ) : (
-                    <View style={styles.manual}>
-                        <TextInput
-                            style={styles.input}
-                            value={code}
-                            onChangeText={t => setCode(t.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 8))}
-                            placeholder="Or type the 8-letter code"
-                            placeholderTextColor="rgba(255,255,255,0.6)"
-                            autoCapitalize="characters"
-                        />
-                        <TouchableOpacity style={[styles.btn, code.length !== 8 && { opacity: 0.5 }]} disabled={code.length !== 8 || checking} onPress={() => { check({ code }); setCode(''); }}>
-                            {checking ? <ActivityIndicator color="#000" /> : <Text style={styles.btnText}>Check</Text>}
+                <View style={[styles.bottom, { paddingBottom: insets.bottom + 12 }]}>
+                    {result ? (
+                        <TouchableOpacity style={[styles.result, { backgroundColor: result.ok ? '#0F9D58' : '#D93025' }]} onPress={() => setResult(null)} accessibilityRole="button" accessibilityLiveRegion="assertive">
+                            <Ionicons name={result.ok ? 'checkmark-circle' : 'close-circle'} size={44} color="#fff" />
+                            <View style={{ flex: 1 }}>
+                                <Text style={styles.resultTitle}>{result.title}</Text>
+                                {result.detail ? <Text style={styles.resultDetail}>{result.detail}</Text> : null}
+                                <Text style={styles.resultHint}>Tap to scan the next ticket</Text>
+                            </View>
                         </TouchableOpacity>
-                    </View>
-                )}
+                    ) : (
+                        <View style={styles.manual}>
+                            <TextInput
+                                style={styles.input}
+                                value={code}
+                                onChangeText={t => setCode(t.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 8))}
+                                placeholder="Or type the 8-letter code"
+                                placeholderTextColor="rgba(255,255,255,0.6)"
+                                autoCapitalize="characters"
+                            />
+                            <TouchableOpacity style={[styles.btn, code.length !== 8 && { opacity: 0.5 }]} disabled={code.length !== 8 || checking} onPress={() => { check({ code }); setCode(''); }}>
+                                {checking ? <ActivityIndicator color="#000" /> : <Text style={styles.btnText}>Check</Text>}
+                            </TouchableOpacity>
+                        </View>
+                    )}
+                </View>
             </View>
-        </View>
+        </KeyboardAvoidingView>
     );
 }
 

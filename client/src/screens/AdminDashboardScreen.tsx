@@ -11,11 +11,11 @@ import {
     RefreshControl,
     Modal,
     TextInput,
-    KeyboardAvoidingView,
     Platform,
     StatusBar,
     Linking,
 } from 'react-native';
+import { KeyboardAvoidingView, KeyboardScroll } from '../components/Keyboard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 // Cached, downscaled images (expo-image) with the same props as React Native Image
 import { Image } from '../components/CachedImage';
@@ -803,7 +803,7 @@ export default function AdminDashboardScreen({ navigation }: any) {
             </View>
 
             {adminActiveTab === 'overview' ? (
-                <ScrollView
+                <KeyboardScroll
                     ref={scrollViewRef}
                     contentContainerStyle={styles.scrollContent}
                     refreshControl={
@@ -929,9 +929,9 @@ export default function AdminDashboardScreen({ navigation }: any) {
                         </View>
                     ))
                 )}
-            </ScrollView>
+            </KeyboardScroll>
             ) : adminActiveTab === 'conversions' ? (
-                <ScrollView
+                <KeyboardScroll
                     contentContainerStyle={styles.scrollContent}
                     refreshControl={
                         <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
@@ -1019,9 +1019,9 @@ export default function AdminDashboardScreen({ navigation }: any) {
                             </View>
                         ))
                     )}
-                </ScrollView>
+                </KeyboardScroll>
             ) : adminActiveTab === 'support' ? (
-                <ScrollView
+                <KeyboardScroll
                     contentContainerStyle={styles.scrollContent}
                     refreshControl={
                         <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
@@ -1242,10 +1242,10 @@ export default function AdminDashboardScreen({ navigation }: any) {
                             );
                         })
                     )}
-                </ScrollView>
+                </KeyboardScroll>
             ) : (
                 /* Moderation & Safety Reports View */
-                <ScrollView
+                <KeyboardScroll
                     contentContainerStyle={styles.scrollContent}
                     refreshControl={
                         <RefreshControl refreshing={refreshing} onRefresh={() => { fetchReports(); }} />
@@ -1351,7 +1351,7 @@ export default function AdminDashboardScreen({ navigation }: any) {
                             );
                         })
                     )}
-                </ScrollView>
+                </KeyboardScroll>
             )}
 
             {/* Floating Action Button (Only on Overview) */}
@@ -1376,7 +1376,7 @@ export default function AdminDashboardScreen({ navigation }: any) {
                     style={styles.modalContainer}
                     behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
                 >
-                    <ScrollView contentContainerStyle={styles.modalContent}>
+                    <KeyboardScroll contentContainerStyle={styles.modalContent}>
                         <View style={styles.modalHeader}>
                             <Text style={styles.modalTitle}>Create New Vendor</Text>
                             <TouchableOpacity onPress={() => setModalVisible(false)}>
@@ -1517,7 +1517,7 @@ export default function AdminDashboardScreen({ navigation }: any) {
                                 <Text style={styles.modalButtonText}>Create Vendor</Text>
                             )}
                         </TouchableOpacity>
-                    </ScrollView>
+                    </KeyboardScroll>
                 </KeyboardAvoidingView>
             </Modal>
 

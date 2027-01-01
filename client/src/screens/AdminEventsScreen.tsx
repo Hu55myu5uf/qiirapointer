@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, TextInput, RefreshControl } from 'react-native';
+import { KeyboardScroll } from '../components/Keyboard';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect } from '@react-navigation/native';
 import { Image } from '../components/CachedImage';
@@ -151,7 +152,7 @@ export default function AdminEventsScreen({ navigation, route }: any) {
             {loading ? (
                 <View style={styles.center}><ActivityIndicator color={colors.primary} /></View>
             ) : (
-                <ScrollView
+                <KeyboardScroll
                     style={{ flex: 1 }}
                     contentContainerStyle={styles.content}
                     keyboardShouldPersistTaps="handled"
@@ -164,7 +165,7 @@ export default function AdminEventsScreen({ navigation, route }: any) {
                         </View>
                     ) : null}
                     {events.map(card)}
-                </ScrollView>
+                </KeyboardScroll>
             )}
         </View>
     );
