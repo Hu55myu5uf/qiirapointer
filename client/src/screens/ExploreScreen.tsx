@@ -28,7 +28,8 @@ import { SPACING, FONT_SIZES, BORDER_RADIUS, SHADOWS } from '../constants/theme'
 import { PLACEHOLDER_AVATARS } from '../assets';
 import { POPULAR_CATEGORIES, subCategoryOf, mainCategoryOf } from '../constants/categories';
 import CategoryPickerModal from '../components/CategoryPickerModal';
-import { postAPI, moderationAPI } from '../services/api';
+import { postAPI, moderationAPI, eventAPI } from '../services/api';
+import { eventWhen, dateBadge, modeLabel } from '../constants/events';
 import CommentsSheet from '../components/CommentsSheet';
 import { useUploadStore } from '../store/uploadStore';
 import { useMediaComposer } from '../hooks/useMediaComposer';
@@ -206,6 +207,27 @@ function PostMediaCarousel({ item, colors, styles, isActive = false, muted = tru
 
 const CATEGORIES = POPULAR_CATEGORIES;
 
+
+/**
+ * Puts upcoming events between feed posts: the first after post 5, then one every 10 posts,
+ * each event once. A feed shorter than that still gets one card, at the end.
+ */
+function mergeEventCards(list: any[], events: any[], first = 5, every = 10): any[] {
+    if (!events.length) return list;
+    const out: any[] = [];
+    let next = 0;
+    list.forEach((item, i) => {
+        out.push(item);
+        const position = i + 1;
+        if (next < events.length && position >= first && (position - first) % every === 0) {
+            const e = events[next++];
+            out.push({ id: `event_${e.id}`, type: 'event_card', event: e });
+        }
+    });
+    if (next === 0) out.push({ id: `event_${events[0].id}`, type: 'event_card', event: events[0] });
+    return out;
+}
+
 export default function ExploreScreen({ navigation, route }: any) {
     const { colors } = useTheme();
     const { userRole } = useAuthStore();
@@ -248,6 +270,10 @@ export default function ExploreScreen({ navigation, route }: any) {
     const [selectedCategory, setSelectedCategory] = useState<string>('All');
     const [showCategoryModal, setShowCategoryModal] = useState<boolean>(false);
     const [searchQuery, setSearchQuery] = useState<string>('');
+    // Search lives behind the magnifier in the top bar; it opens a search box under the bar
+    const [searchOpen, setSearchOpen] = useState(false);
+    // Upcoming approved events, shown as cards between posts on the feed
+    const [feedEvents, setFeedEvents] = useState<any[]>([]);
     const [posts, setPosts] = useState<any[]>([]);
     const [loading, setLoading] = useState<boolean>(true);
     const [refreshing, setRefreshing] = useState<boolean>(false);
@@ -536,8 +562,27 @@ export default function ExploreScreen({ navigation, route }: any) {
     // Not mixed into search results.
     const feedPromos = useLivePromotions('feed', undefined, activeTab === 'feed');
     const showcasePromos = useLivePromotions('showcase', undefined, activeTab === 'reels');
-    const listedPosts = searchQuery ? filteredPosts
+    // Events in the feed: featured first, then the soonest. Refreshed when Explore is opened,
+    // at most every 5 minutes. Event categories are not business categories, so the cards only
+    // show on "All" (and not while searching).
+    const eventsLoadedAt = useRef(0);
+    useFocusEffect(useCallback(() => {
+        if (Date.now() - eventsLoadedAt.current < 5 * 60 * 1000) return;
+        eventsLoadedAt.current = Date.now();
+        eventAPI.list({ when: 'upcoming', limit: 20 })
+            .then(res => {
+                const list = (res.data?.events || [])
+                    .filter((e: any) => e && e.status !== 'cancelled' && new Date(e.endAt).getTime() > Date.now())
+                    .sort((a: any, b: any) => (Number(Boolean(b.featured)) - Number(Boolean(a.featured)))
+                        || String(a.startAt).localeCompare(String(b.startAt)));
+                setFeedEvents(list.slice(0, 12));
+            })
+            .catch(() => { eventsLoadedAt.current = 0; });
+    }, []));
+    const showEventsInFeed = activeTab === 'feed' && !searchQuery && selectedCategory === 'All';
+    const withSponsored = searchQuery ? filteredPosts
         : mergeSponsored(filteredPosts, activeTab === 'reels' ? showcasePromos : feedPromos);
+    const listedPosts = showEventsInFeed ? mergeEventCards(withSponsored, feedEvents) : withSponsored;
 
     // The + in the top bar: a small menu instead of a big "Share an experience" card in the feed
     const [createMenuVisible, setCreateMenuVisible] = useState(false);
@@ -626,7 +671,50 @@ export default function ExploreScreen({ navigation, route }: any) {
         );
     };
 
+    // An event between posts: banner, date badge, title, when and where, and a button to open it
+    const renderEventCard = (item: any) => {
+        const e = item.event;
+        const badge = dateBadge(e.startAt);
+        const where = e.mode === 'virtual' ? 'Online' : [e.venueName, e.city || e.state].filter(Boolean).join(', ');
+        const open = () => navigation.navigate('EventDetail', { eventId: e.id });
+        return (
+            <View style={styles.eventCard}>
+                <View style={styles.eventCardHead}>
+                    <Ionicons name="calendar" size={14} color={colors.primary} />
+                    <Text style={styles.eventCardHeadText}>{e.featured ? 'Featured event' : 'Upcoming event'}</Text>
+                    <View style={{ flex: 1 }} />
+                    <TouchableOpacity onPress={() => navigation.navigate('Events')} hitSlop={8} accessibilityRole="button">
+                        <Text style={styles.eventCardMore}>All events</Text>
+                    </TouchableOpacity>
+                </View>
+                <TouchableOpacity activeOpacity={0.9} onPress={open} accessibilityRole="button" accessibilityLabel={`Event: ${e.title}. Open`}>
+                    {e.bannerUrl ? <Image source={{ uri: e.bannerUrl }} style={styles.eventCardBanner} contentFit="cover" /> : (
+                        <View style={[styles.eventCardBanner, styles.eventCardBannerEmpty]}>
+                            <Ionicons name="calendar-outline" size={40} color={colors.textTertiary} />
+                        </View>
+                    )}
+                    <View style={styles.eventCardBody}>
+                        <View style={styles.eventDate}>
+                            <Text style={styles.eventDateMonth}>{badge.month}</Text>
+                            <Text style={styles.eventDateDay}>{badge.day}</Text>
+                        </View>
+                        <View style={{ flex: 1, gap: 2 }}>
+                            <Text style={styles.eventCardTitle} numberOfLines={2}>{e.title}</Text>
+                            <Text style={styles.eventCardMeta} numberOfLines={1}>{eventWhen(e.startAt, e.endAt)}</Text>
+                            <Text style={styles.eventCardMeta} numberOfLines={1}>{modeLabel(e.mode)}{where ? ` · ${where}` : ''}</Text>
+                        </View>
+                    </View>
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.eventCardButton} onPress={open} accessibilityRole="button">
+                    <Text style={styles.eventCardButtonText}>View event</Text>
+                    <Ionicons name="arrow-forward" size={16} color={colors.textInverse} />
+                </TouchableOpacity>
+            </View>
+        );
+    };
+
     const renderPostItem = ({ item }: { item: any }) => {
+        if (item.type === 'event_card') return renderEventCard(item);
         if (item.type === 'repost') return renderRepost(item);
         return renderPostCard(item);
     };
@@ -960,6 +1048,15 @@ export default function ExploreScreen({ navigation, route }: any) {
                 navigation={navigation}
                 actions={
                     <>
+                        <HeaderIconButton
+                            icon={searchOpen || searchQuery ? 'search' : 'search-outline'}
+                            filled={searchOpen || !!searchQuery}
+                            label="Search"
+                            onPress={() => {
+                                if (searchOpen) { setSearchOpen(false); setSearchQuery(''); }
+                                else setSearchOpen(true);
+                            }}
+                        />
                         <HeaderIconButton icon="people-outline" label="Communities" onPress={() => navigation.navigate('Communities')} />
                         <View style={styles.headerCart}><CartButton size={22} /></View>
                         <HeaderIconButton
@@ -971,82 +1068,49 @@ export default function ExploreScreen({ navigation, route }: any) {
                     </>
                 }
             >
-                {/* Search Bar */}
-                <View style={styles.searchContainer}>
-                    <Ionicons name="search-outline" size={18} color={colors.textTertiary} />
-                    <TextInput
-                        style={styles.searchInput}
-                        placeholder="Search products, services, showcase..."
-                        placeholderTextColor={colors.textTertiary}
-                        value={searchQuery}
-                        onChangeText={setSearchQuery}
-                    />
-                    {searchQuery ? (
-                        <TouchableOpacity onPress={() => setSearchQuery('')}>
-                            <Ionicons name="close-circle" size={18} color={colors.textTertiary} />
+                {/* Search box: opened from the magnifier in the top bar */}
+                {searchOpen || searchQuery ? (
+                    <View style={styles.searchContainer}>
+                        <Ionicons name="search-outline" size={18} color={colors.textTertiary} />
+                        <TextInput
+                            style={styles.searchInput}
+                            placeholder="Search products, services, showcase..."
+                            placeholderTextColor={colors.textTertiary}
+                            value={searchQuery}
+                            onChangeText={setSearchQuery}
+                            autoFocus={!searchQuery}
+                            returnKeyType="search"
+                        />
+                        <TouchableOpacity onPress={() => { setSearchQuery(''); setSearchOpen(false); }} hitSlop={8}
+                            accessibilityRole="button" accessibilityLabel="Close search">
+                            <Ionicons name="close-circle" size={20} color={colors.textTertiary} />
                         </TouchableOpacity>
-                    ) : null}
-                </View>
+                    </View>
+                ) : null}
 
-                {/* Feed vs Showcase Switcher */}
-                <View style={styles.feedTypeSwitcher}>
-                    <TouchableOpacity
-                        style={[styles.switcherTab, activeTab === 'feed' && styles.switcherTabActive]}
-                        onPress={() => setActiveTab('feed')}
-                    >
-                        <Ionicons
-                            name="grid-outline"
-                            size={16}
-                            color={activeTab === 'feed' ? colors.textInverse : colors.textSecondary}
-                        />
-                        <Text
-                            style={[
-                                styles.switcherTabText,
-                                activeTab === 'feed' && styles.switcherTabTextActive,
-                            ]}
+                {/* The four main parts of Explore: big, clear tiles (swipe moves between them too) */}
+                <View style={styles.sectionTiles}>
+                    {([
+                        { key: 'feed', label: 'Feed', icon: 'grid', a11y: 'Explore feed', active: activeTab === 'feed', onPress: () => setActiveTab('feed') },
+                        { key: 'reels', label: 'Showcase', icon: 'play-circle', a11y: 'Showcase videos', active: activeTab === 'reels', onPress: () => setActiveTab('reels') },
+                        { key: 'homes', label: 'Homes', icon: 'home', a11y: 'Homes and spaces for rent or sale', active: false, onPress: () => navigation.navigate('Listings') },
+                        { key: 'events', label: 'Events', icon: 'calendar', a11y: 'Events', active: false, onPress: () => navigation.navigate('Events') },
+                    ] as const).map(t => (
+                        <TouchableOpacity
+                            key={t.key}
+                            style={[styles.sectionTile, t.active && styles.sectionTileActive]}
+                            onPress={t.onPress}
+                            activeOpacity={0.85}
+                            accessibilityRole="tab"
+                            accessibilityLabel={t.a11y}
+                            accessibilityState={{ selected: t.active }}
                         >
-                            Explore Feed
-                        </Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                        style={[styles.switcherTab, activeTab === 'reels' && styles.switcherTabActive]}
-                        onPress={() => setActiveTab('reels')}
-                    >
-                        <Ionicons
-                            name="play-circle-outline"
-                            size={16}
-                            color={activeTab === 'reels' ? colors.textInverse : colors.textSecondary}
-                        />
-                        <Text
-                            style={[
-                                styles.switcherTabText,
-                                activeTab === 'reels' && styles.switcherTabTextActive,
-                            ]}
-                        >
-                            Showcase 🎬
-                        </Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                        style={styles.switcherTab}
-                        onPress={() => navigation.navigate('Listings')}
-                        accessibilityRole="button"
-                        accessibilityLabel="Homes and spaces for rent or sale"
-                    >
-                        <Ionicons name="home-outline" size={16} color={colors.textSecondary} />
-                        <Text style={styles.switcherTabText}>Homes</Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                        style={styles.switcherTab}
-                        onPress={() => navigation.navigate('Events')}
-                        accessibilityRole="button"
-                        accessibilityLabel="Events"
-                    >
-                        <Ionicons name="calendar-outline" size={16} color={colors.textSecondary} />
-                        <Text style={styles.switcherTabText}>Events</Text>
-                    </TouchableOpacity>
+                            <View style={[styles.sectionIcon, t.active && styles.sectionIconActive]}>
+                                <Ionicons name={(t.active ? t.icon : `${t.icon}-outline`) as any} size={20} color={t.active ? colors.primary : colors.textPrimary} />
+                            </View>
+                            <Text style={[styles.sectionLabel, t.active && styles.sectionLabelActive]} numberOfLines={1}>{t.label}</Text>
+                        </TouchableOpacity>
+                    ))}
                 </View>
 
                 {/* Category Filter Chips */}
@@ -1151,6 +1215,7 @@ export default function ExploreScreen({ navigation, route }: any) {
                     data={listedPosts}
                     keyExtractor={promoKey}
                     renderItem={renderPostItem}
+                    getItemType={(item: any) => (item?.type === 'event_card' ? 'event' : item?.type === 'repost' ? 'repost' : 'post')}
                     extraData={`${playingPostId}|${feedMuted}|${isScreenFocused}`}
                     viewabilityConfig={feedViewability}
                     onViewableItemsChanged={onFeedViewable}
@@ -1578,14 +1643,143 @@ const getStyles = (colors: any, topInset: number = 0) => {
         switcherTabTextActive: {
             color: colors.textInverse,
         },
+        sectionTiles: {
+            flexDirection: 'row',
+            gap: 8,
+            marginHorizontal: SPACING.md,
+            marginBottom: SPACING.sm,
+        },
+        sectionTile: {
+            flex: 1,
+            alignItems: 'center',
+            justifyContent: 'center',
+            paddingVertical: 8,
+            borderRadius: 16,
+            backgroundColor: colors.surfaceLight,
+            borderWidth: 1,
+            borderColor: colors.border,
+            gap: 4,
+        },
+        sectionTileActive: {
+            backgroundColor: colors.primary,
+            borderColor: colors.primary,
+            ...SHADOWS.small,
+        },
+        sectionIcon: {
+            width: 34,
+            height: 34,
+            borderRadius: 17,
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: colors.surface,
+        },
+        sectionIconActive: {
+            backgroundColor: colors.textInverse,
+        },
+        sectionLabel: {
+            fontSize: 12,
+            fontWeight: '800',
+            color: colors.textPrimary,
+        },
+        sectionLabelActive: {
+            color: colors.textInverse,
+        },
+        eventCard: {
+            backgroundColor: colors.surface,
+            marginBottom: SPACING.md,
+            borderTopWidth: 1,
+            borderBottomWidth: 1,
+            borderColor: colors.border,
+            width: '100%',
+            maxWidth: 680,
+            alignSelf: 'center',
+            paddingBottom: SPACING.md,
+        },
+        eventCardHead: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 6,
+            paddingHorizontal: SPACING.md,
+            paddingVertical: SPACING.sm,
+        },
+        eventCardHeadText: {
+            fontSize: 12,
+            fontWeight: '800',
+            color: colors.primary,
+            textTransform: 'uppercase',
+            letterSpacing: 0.4,
+        },
+        eventCardMore: {
+            fontSize: 13,
+            fontWeight: '700',
+            color: colors.textSecondary,
+        },
+        eventCardBanner: {
+            width: '100%',
+            aspectRatio: 16 / 9,
+            backgroundColor: colors.surfaceLight,
+        },
+        eventCardBannerEmpty: {
+            alignItems: 'center',
+            justifyContent: 'center',
+        },
+        eventCardBody: {
+            flexDirection: 'row',
+            gap: 12,
+            paddingHorizontal: SPACING.md,
+            paddingTop: SPACING.md,
+        },
+        eventDate: {
+            width: 52,
+            height: 56,
+            borderRadius: 12,
+            backgroundColor: `${colors.primary}18`,
+            alignItems: 'center',
+            justifyContent: 'center',
+        },
+        eventDateMonth: {
+            fontSize: 11,
+            fontWeight: '800',
+            color: colors.primary,
+        },
+        eventDateDay: {
+            fontSize: 22,
+            fontWeight: '900',
+            color: colors.textPrimary,
+        },
+        eventCardTitle: {
+            fontSize: FONT_SIZES.md,
+            fontWeight: '800',
+            color: colors.textPrimary,
+        },
+        eventCardMeta: {
+            fontSize: 13,
+            color: colors.textSecondary,
+        },
+        eventCardButton: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 6,
+            marginHorizontal: SPACING.md,
+            marginTop: SPACING.md,
+            minHeight: 42,
+            borderRadius: 12,
+            backgroundColor: colors.primary,
+        },
+        eventCardButtonText: {
+            color: colors.textInverse,
+            fontWeight: '800',
+            fontSize: 14,
+        },
         categoriesContainer: {
             paddingHorizontal: SPACING.md,
             paddingBottom: SPACING.sm,
             gap: SPACING.xs,
         },
         categoryChip: {
-            paddingHorizontal: SPACING.sm + 4,
-            paddingVertical: 5,
+            paddingHorizontal: 10,
+            paddingVertical: 3,
             borderRadius: BORDER_RADIUS.round,
             backgroundColor: colors.surfaceLight,
             borderWidth: 1,
@@ -1597,7 +1791,7 @@ const getStyles = (colors: any, topInset: number = 0) => {
             borderColor: colors.primary,
         },
         categoryChipText: {
-            fontSize: FONT_SIZES.xs,
+            fontSize: 11,
             fontWeight: '600',
             color: colors.textSecondary,
         },
