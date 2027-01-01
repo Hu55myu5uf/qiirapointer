@@ -947,7 +947,12 @@ function AdminDashboardStack({ route }: any) {
       <Stack.Screen
         name="AdminEvents"
         component={isGuest ? SignInRequiredScreen : AdminEventsScreen}
-        options={{ title: 'Events to review' }}
+        options={{ title: 'Events' }}
+      />
+      <Stack.Screen
+        name="Notifications"
+        component={isGuest ? SignInRequiredScreen : NotificationsScreen}
+        options={{ title: 'Notifications' }}
       />
       <Stack.Screen
         name="AdminPromotions"
@@ -1098,7 +1103,7 @@ function AdminTabs() {
           <Tab.Screen name="Users" component={UserManagementScreen} options={{ tabBarLabel: 'Users' }} />
           <Tab.Screen name="PromotionsTab" component={AdminDashboardStack} initialParams={{ start: 'AdminPromotions' }} options={{ tabBarLabel: 'Promotions & push' }} />
           <Tab.Screen name="AnnouncementsTab" component={AdminDashboardStack} initialParams={{ start: 'AdminAnnouncements' }} options={{ tabBarLabel: 'Announcements' }} />
-          <Tab.Screen name="EventsTab" component={AdminDashboardStack} initialParams={{ start: 'AdminEvents' }} options={{ tabBarLabel: 'Events to review' }} />
+          <Tab.Screen name="EventsTab" component={AdminDashboardStack} initialParams={{ start: 'AdminEvents' }} options={{ tabBarLabel: 'Events' }} />
           <Tab.Screen name="CommunitiesTab" component={AdminDashboardStack} initialParams={{ start: 'Communities' }} options={{ tabBarLabel: 'Communities' }} />
           <Tab.Screen name="Discover" component={HomeStack} options={{ tabBarLabel: 'Discover vendors' }} />
         </>
@@ -1187,6 +1192,9 @@ function MainApp() {
       } else if (target.type === 'event' && target.eventId) {
         // Event reminders, announcements, review results
         go(() => nav.navigate(role === 'admin' ? 'Dashboard' : 'Explore', { screen: 'EventDetail', params: { eventId: target.eventId }, initial: false }));
+      } else if (target.type === 'admin' && role === 'admin' && target.screen) {
+        // "New promotion request" / "New event to review": open that admin screen and tab
+        go(() => nav.navigate('Dashboard', { screen: target.screen, params: { tab: target.tab }, initial: false }));
       } else if (target.type === 'consent') {
         // A teenager asked for consent (open the approval window) or an answer came back
         if (target.requestId) useConsentStore.getState().openParent();

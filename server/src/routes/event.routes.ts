@@ -8,6 +8,7 @@ import { getDisplayProfiles, usableImage } from '../utils/profiles';
 import { livePromotions } from '../utils/promotions';
 import { uidForUsername } from '../utils/usernames';
 import { createNotification } from '../utils/notifications';
+import { notifyAdmins } from '../utils/adminAlerts';
 import { notifyUser } from '../utils/pushNotifications';
 
 /**
@@ -247,6 +248,7 @@ function presentEvent(e: any, organiser: any, opts: { privileged?: boolean; atte
             checkedInCount: e.checkedInCount || 0,
             staffIds: e.staffIds || [],
             rejectionReason: e.rejectionReason || null,
+            cancelReason: e.cancelReason || null,
         });
     }
     return out;
@@ -457,6 +459,29 @@ router.get('/admin/pending', authenticateUser, async (req: Request, res: Respons
     } catch (e) { sendError(res, e, 'Load pending events'); }
 });
 
+/**
+ * @route GET /api/events/admin/list?state=review|live|past|cancelled|rejected
+ * @desc  Every event in one state, for the admin Events screen (approved ones split into live and past).
+ */
+const ADMIN_STATES: Record<string, string> = { review: 'pending', live: 'approved', past: 'approved', cancelled: 'cancelled', rejected: 'rejected' };
+router.get('/admin/list', authenticateUser, async (req: Request, res: Response) => {
+    try {
+        if (!isAdminUser(req)) return res.status(403).json({ error: 'Admins only' });
+        const state = String(req.query.state || 'review');
+        const status = ADMIN_STATES[state];
+        if (!status) return res.status(400).json({ error: 'Unknown state' });
+        const snap = await db.collection('events').where('status', '==', status).limit(500).get();
+        let list = snap.docs.map(d => ({ id: d.id, ...(d.data() as any) }));
+        if (state === 'live') list = list.filter(e => !isOver(e)).sort((a, b) => String(a.startAt).localeCompare(String(b.startAt)));
+        else if (state === 'past') list = list.filter(isOver).sort((a, b) => String(b.endAt).localeCompare(String(a.endAt)));
+        else if (state === 'review') list.sort((a, b) => String(a.updatedAt || a.createdAt).localeCompare(String(b.updatedAt || b.createdAt)));
+        else list.sort((a, b) => String(b.updatedAt || b.createdAt).localeCompare(String(a.updatedAt || a.createdAt)));
+        list = list.slice(0, 200);
+        const orgs = await getDisplayProfiles(list.map(e => e.organiserId));
+        res.json({ events: list.map(e => presentEvent(e, orgs.get(e.organiserId), { privileged: true })) });
+    } catch (e) { sendError(res, e, 'Load events'); }
+});
+
 router.post('/:id/review', authenticateUser, async (req: Request, res: Response) => {
     try {
         if (!isAdminUser(req)) return res.status(403).json({ error: 'Admins only' });
@@ -527,6 +552,13 @@ router.post('/', authenticateUser, writeLimiter, async (req: Request, res: Respo
         };
         await ref.set(doc);
         const me = (await getDisplayProfiles([uid])).get(uid);
+        if (doc.status === 'pending') {
+            notifyAdmins({
+                title: 'New event to review',
+                body: `${me?.name || 'Someone'} sent "${(fields as any).title}" for review.`,
+                screen: 'AdminEvents', tab: 'review', eventId: ref.id,
+            }, `event_pending_${ref.id}_${now}`);
+        }
         res.status(201).json({ message: doc.status === 'approved' ? 'Event published' : 'Event sent for review', event: presentEvent(doc, me, { privileged: true }) });
     } catch (e) { sendError(res, e, 'Create event'); }
 });
@@ -544,6 +576,13 @@ router.put('/:id', authenticateUser, writeLimiter, async (req: Request, res: Res
         const update = { ...fields, updatedAt: new Date().toISOString(), ...(reviewAgain || e.status === 'rejected' ? { status: 'pending', rejectionReason: null } : {}) };
         await db.collection('events').doc(e.id).update(update);
         const org = (await getDisplayProfiles([e.organiserId])).get(e.organiserId);
+        if (update.status === 'pending') {
+            notifyAdmins({
+                title: 'Event changed: review again',
+                body: `${org?.name || 'The organiser'} edited "${(fields as any).title}". It is hidden until you approve it.`,
+                screen: 'AdminEvents', tab: 'review', eventId: e.id,
+            }, `event_pending_${e.id}_${update.updatedAt}`);
+        }
         res.json({
             message: update.status === 'pending' ? 'Saved. The changes will show after a quick review.' : 'Saved',
             event: presentEvent({ ...e, ...update }, org, { privileged: true }),

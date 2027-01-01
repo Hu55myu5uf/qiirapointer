@@ -27,6 +27,7 @@ import { useTheme } from '../context/ThemeContext';
 import { confirmAction } from '../utils/alert';
 import ChangePasswordModal from '../components/ChangePasswordModal';
 import { useAuthStore } from '../store/authStore';
+import { useNotificationStore } from '../store/notificationStore';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import CategoryPickerModal from '../components/CategoryPickerModal';
 import { openChat } from '../navigation/openChat';
@@ -41,6 +42,7 @@ const SUPPORT_QUICK_RESPONSES = [
 export default function AdminDashboardScreen({ navigation }: any) {
     const { colors, theme, toggleTheme } = useTheme();
     const { switchViewRole } = useAuthStore();
+    const unreadNotes = useNotificationStore(s => s.unreadCount);
     const insets = useSafeAreaInsets();
     const styles = useMemo(() => getStyles(colors, insets.top), [colors, insets.top]);
 
@@ -589,8 +591,21 @@ export default function AdminDashboardScreen({ navigation }: any) {
         <View style={styles.container}>
             {/* Header */}
             <View style={styles.header}>
-                <View>
+                <View style={styles.headerTop}>
                     <Text style={styles.headerTitle}>Admin Dashboard</Text>
+                    {/* New promotion requests, events to review, vendors stopping promotions */}
+                    <TouchableOpacity
+                        style={styles.bell}
+                        onPress={() => navigation?.navigate('Notifications')}
+                        accessibilityRole="button"
+                        accessibilityLabel={unreadNotes ? `Notifications, ${unreadNotes} new` : 'Notifications'}
+                        hitSlop={6}
+                    >
+                        <Ionicons name={unreadNotes ? 'notifications' : 'notifications-outline'} size={22} color="#FFFFFF" />
+                        {unreadNotes ? (
+                            <View style={styles.bellBadge}><Text style={styles.bellBadgeText}>{unreadNotes > 9 ? '9+' : unreadNotes}</Text></View>
+                        ) : null}
+                    </TouchableOpacity>
                 </View>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: SPACING.sm }}>
                     <TouchableOpacity
@@ -1682,6 +1697,36 @@ const getStyles = (colors: any, topInset: number = 0) => {
         color: colors.textInverse,
     },
     // The header is gold in both themes: dark, see-through buttons with white text stay readable
+    headerTop: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+    },
+    bell: {
+        width: 40,
+        height: 40,
+        borderRadius: 20,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: 'rgba(0, 0, 0, 0.28)',
+    },
+    bellBadge: {
+        position: 'absolute',
+        top: 2,
+        right: 2,
+        minWidth: 18,
+        height: 18,
+        borderRadius: 9,
+        paddingHorizontal: 4,
+        backgroundColor: '#EF4444',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    bellBadgeText: {
+        color: '#FFFFFF',
+        fontSize: 10,
+        fontWeight: '800',
+    },
     headerButton: {
         flexDirection: 'row',
         alignItems: 'center',

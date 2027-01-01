@@ -358,6 +358,7 @@ export const eventAPI = {
     addStaff: (id: string, username: string) => api.post(`/events/${encodeURIComponent(id)}/staff`, { username }),
     removeStaff: (id: string, uid: string) => api.delete(`/events/${encodeURIComponent(id)}/staff/${encodeURIComponent(uid)}`),
     pending: () => api.get('/events/admin/pending'),
+    adminList: (state: 'review' | 'live' | 'past' | 'cancelled' | 'rejected') => api.get('/events/admin/list', { params: { state } }),
     review: (id: string, decision: 'approve' | 'reject', reason?: string) => api.post(`/events/${encodeURIComponent(id)}/review`, { decision, reason }),
     feature: (id: string, featured: boolean) => api.post(`/events/${encodeURIComponent(id)}/feature`, { featured }),
 };

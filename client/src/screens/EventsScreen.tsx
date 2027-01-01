@@ -6,6 +6,7 @@ import * as Location from 'expo-location';
 import { useFocusEffect } from '@react-navigation/native';
 import { Image } from '../components/CachedImage';
 import { useCollapsibleHeader } from '../components/BrandHeader';
+import TabSwipeHandler from '../components/TabSwipeHandler';
 import { useTheme } from '../context/ThemeContext';
 import { eventAPI } from '../services/api';
 import { SPACING, FONT_SIZES, BORDER_RADIUS, CONTENT_MAX_WIDTH } from '../constants/theme';
@@ -161,34 +162,36 @@ export default function EventsScreen({ navigation }: any) {
     );
 
     return (
-        <View style={styles.container}>
-            {top}
-            {loading ? (
-                <View style={[styles.center, { paddingTop: collapsible.height }]}><ActivityIndicator color={colors.primary} /></View>
-            ) : (
-                <FlashList
-                    data={events}
-                    keyExtractor={e => e.id}
-                    renderItem={renderCard}
-                    ListHeaderComponent={header}
-                    refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} progressViewOffset={collapsible.height} colors={[colors.primary]} tintColor={colors.primary} />}
-                    contentContainerStyle={{ paddingBottom: 110, paddingTop: collapsible.height }}
-                    onScroll={collapsible.onScroll}
-                    scrollEventThrottle={16}
-                    ListEmptyComponent={
-                        <View style={styles.empty}>
-                            <Ionicons name="calendar-outline" size={44} color={colors.textTertiary} />
-                            <Text style={styles.emptyTitle}>No events here yet</Text>
-                            <Text style={styles.emptyText}>Try another filter, or create the first one.</Text>
-                        </View>
-                    }
-                />
-            )}
-            <TouchableOpacity style={styles.fab} onPress={() => needAccount('EventForm')} accessibilityRole="button" accessibilityLabel="Create an event">
-                <Ionicons name="add" size={22} color={colors.textInverse} />
-                <Text style={styles.fabText}>Create event</Text>
-            </TouchableOpacity>
-        </View>
+        <TabSwipeHandler currentTab="Explore" activeSubTab="events" navigation={navigation}>
+            <View style={styles.container}>
+                {top}
+                {loading ? (
+                    <View style={[styles.center, { paddingTop: collapsible.height }]}><ActivityIndicator color={colors.primary} /></View>
+                ) : (
+                    <FlashList
+                        data={events}
+                        keyExtractor={e => e.id}
+                        renderItem={renderCard}
+                        ListHeaderComponent={header}
+                        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} progressViewOffset={collapsible.height} colors={[colors.primary]} tintColor={colors.primary} />}
+                        contentContainerStyle={{ paddingBottom: 110, paddingTop: collapsible.height }}
+                        onScroll={collapsible.onScroll}
+                        scrollEventThrottle={16}
+                        ListEmptyComponent={
+                            <View style={styles.empty}>
+                                <Ionicons name="calendar-outline" size={44} color={colors.textTertiary} />
+                                <Text style={styles.emptyTitle}>No events here yet</Text>
+                                <Text style={styles.emptyText}>Try another filter, or create the first one.</Text>
+                            </View>
+                        }
+                    />
+                )}
+                <TouchableOpacity style={styles.fab} onPress={() => needAccount('EventForm')} accessibilityRole="button" accessibilityLabel="Create an event">
+                    <Ionicons name="add" size={22} color={colors.textInverse} />
+                    <Text style={styles.fabText}>Create event</Text>
+                </TouchableOpacity>
+            </View>
+        </TabSwipeHandler>
     );
 }
 

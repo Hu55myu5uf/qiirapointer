@@ -30,7 +30,7 @@ import { PLACEHOLDER_AVATARS } from '../assets';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { VerificationBadgeInline, AvatarVerificationBadge } from '../components/VerificationBadge';
 import CartButton from '../components/CartButton';
-import BrandHeader, { HeaderIconButton, useCollapsibleHeader } from '../components/BrandHeader';
+import BrandHeader, { HeaderIconButton, MapToggleButton, useCollapsibleHeader } from '../components/BrandHeader';
 import { useAuthStore } from '../store/authStore';
 import { confirmAction } from '../utils/alert';
 import CallOptionModal from '../components/CallOptionModal';
@@ -545,11 +545,7 @@ export default function HomeScreen({ navigation }: any) {
                         )}
                         <HeaderIconButton icon="home-outline" label="Homes and spaces for rent or sale" onPress={() => navigation.navigate('Listings')} />
                         <HeaderIconButton icon="calendar-outline" label="Events" onPress={() => navigation.navigate('Events')} />
-                        <HeaderIconButton
-                            icon={viewMode === 'list' ? 'map-outline' : 'list-outline'}
-                            label={viewMode === 'list' ? 'Show map' : 'Show list'}
-                            onPress={() => setViewMode(viewMode === 'list' ? 'map' : 'list')}
-                        />
+                        <MapToggleButton mapOn={viewMode === 'map'} onPress={() => setViewMode(viewMode === 'list' ? 'map' : 'list')} />
                     </>
                 }
             >

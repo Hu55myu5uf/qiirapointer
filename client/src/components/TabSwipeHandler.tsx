@@ -1,18 +1,67 @@
 import React, { useRef } from 'react';
 import { View, PanResponder, StyleSheet, StyleProp, ViewStyle } from 'react-native';
-import { useAuthStore } from '../store/authStore';
 
-const CLIENT_TABS = ['Home', 'Explore', 'Favorites', 'Messages', 'Profile'];
-const VENDOR_TABS = ['Profile', 'Explore', 'Reviews', 'Messages'];
+/**
+ * Swiping sideways moves between Explore's side-by-side pages only:
+ *
+ *     Explore feed  <->  Showcase  <->  Homes  <->  Events
+ *
+ * Swiping never changes the bottom tab: on Discover it fought the map and the vendor
+ * cards' Call/Message swipe, on Messages the category row, on profiles the post grid.
+ * It is also off while a map is on screen (pass disableSwipe), so moving the map
+ * never jumps to another page.
+ *
+ * Homes and Events are separate screens in the Explore stack; they only swipe when
+ * they were opened from Explore (not from Discover, Messages or a profile).
+ */
+export type ExplorePage = 'feed' | 'reels' | 'homes' | 'events';
 
 interface TabSwipeHandlerProps {
-    currentTab: string; // 'Home' | 'Explore' | 'Favorites' | 'Messages' | 'Profile' | 'Reviews'
+    /** Only 'Explore' swipes; any other value just renders the children. */
+    currentTab: string;
     navigation: any;
-    activeSubTab?: 'feed' | 'reels'; // applicable when currentTab === 'Explore'
+    /** Which Explore page this is (feed and Showcase live in one screen). */
+    activeSubTab?: ExplorePage;
     onSubTabChange?: (tab: 'feed' | 'reels') => void;
     children: React.ReactNode;
     style?: StyleProp<ViewStyle>;
     disableSwipe?: boolean;
+}
+
+const ORDER: ExplorePage[] = ['feed', 'reels', 'homes', 'events'];
+const SCREEN: Record<'homes' | 'events', string> = { homes: 'Listings', events: 'Events' };
+
+/** True when this screen sits in the Explore stack (ExploreMain is below it). */
+function inExploreStack(navigation: any): boolean {
+    try {
+        const routes = navigation.getState?.()?.routes || [];
+        return routes.some((r: any) => r.name === 'ExploreMain');
+    } catch {
+        return false;
+    }
+}
+
+function goToPage(navigation: any, from: ExplorePage, to: ExplorePage, onSubTabChange?: (t: 'feed' | 'reels') => void) {
+    // Inside the Explore screen: feed <-> Showcase is just a page switch
+    if ((from === 'feed' || from === 'reels') && (to === 'feed' || to === 'reels')) {
+        onSubTabChange?.(to);
+        return;
+    }
+    const state = navigation.getState?.();
+    const routes: any[] = state?.routes || [];
+    const below = routes[(state?.index ?? routes.length - 1) - 1];
+    if (to === 'feed' || to === 'reels') {
+        // Back to the Explore screen, on the right page
+        // `at` makes the page apply even if the same subTab was asked for before
+        const params = { subTab: to, at: Date.now() };
+        if (typeof navigation.popTo === 'function') navigation.popTo('ExploreMain', params);
+        else navigation.navigate('ExploreMain', params);
+        return;
+    }
+    const target = SCREEN[to];
+    // Going back to the page underneath (Events -> Homes when Homes opened it): pop, don't stack up
+    if (below?.name === target) navigation.goBack();
+    else navigation.navigate(target);
 }
 
 export default function TabSwipeHandler({
@@ -24,80 +73,27 @@ export default function TabSwipeHandler({
     style,
     disableSwipe = false,
 }: TabSwipeHandlerProps) {
-    const { userRole } = useAuthStore();
-    const tabs = userRole === 'vendor' ? VENDOR_TABS : CLIENT_TABS;
+    // The pan handler is made once, so it reads the latest props through a ref
+    const live = useRef({ currentTab, navigation, activeSubTab, onSubTabChange, disableSwipe });
+    live.current = { currentTab, navigation, activeSubTab, onSubTabChange, disableSwipe };
 
-    const navigateTo = (tabName: string, params?: any) => {
+    const enabled = () => {
+        const p = live.current;
+        if (p.disableSwipe || p.currentTab !== 'Explore') return false;
+        // Homes and Events only swipe when opened from Explore
+        if (p.activeSubTab === 'homes' || p.activeSubTab === 'events') return inExploreStack(p.navigation);
+        return true;
+    };
+
+    const move = (step: 1 | -1) => {
+        const p = live.current;
+        const i = ORDER.indexOf(p.activeSubTab);
+        const next = ORDER[i + step];
+        if (i < 0 || !next) return;
         try {
-            const parent = navigation.getParent?.();
-            if (parent && parent.navigate) {
-                parent.navigate(tabName, params);
-            } else {
-                navigation.navigate(tabName, params);
-            }
+            goToPage(p.navigation, p.activeSubTab, next, p.onSubTabChange);
         } catch (e) {
-            console.warn('Tab swipe navigation fallback:', e);
-            navigation.navigate(tabName, params);
-        }
-    };
-
-    const handleSwipeLeft = () => {
-        if (disableSwipe) return;
-
-        // If currently in Explore tab
-        if (currentTab === 'Explore') {
-            if (activeSubTab === 'feed') {
-                // First swipe shows the Showcase page!
-                if (onSubTabChange) {
-                    onSubTabChange('reels');
-                }
-                return;
-            } else {
-                // Already on Showcase, swipe left moves to the next tab
-                const currentIndex = tabs.indexOf('Explore');
-                if (currentIndex >= 0 && currentIndex < tabs.length - 1) {
-                    navigateTo(tabs[currentIndex + 1]);
-                }
-                return;
-            }
-        }
-
-        // On other tabs: swipe left advances to next tab
-        const currentIndex = tabs.indexOf(currentTab);
-        if (currentIndex >= 0 && currentIndex < tabs.length - 1) {
-            const nextTab = tabs[currentIndex + 1];
-            navigateTo(nextTab, nextTab === 'Explore' ? { subTab: 'feed' } : undefined);
-        }
-    };
-
-    const handleSwipeRight = () => {
-        if (disableSwipe) return;
-
-        // If currently in Explore tab
-        if (currentTab === 'Explore') {
-            if (activeSubTab === 'reels') {
-                // Swiping right from Showcase returns to Explore feed!
-                if (onSubTabChange) {
-                    onSubTabChange('feed');
-                }
-                return;
-            } else {
-                // Swiping right from Explore feed moves to previous tab
-                const currentIndex = tabs.indexOf('Explore');
-                if (currentIndex > 0) {
-                    navigateTo(tabs[currentIndex - 1]);
-                }
-                return;
-            }
-        }
-
-        // On other tabs: swipe right moves to previous tab
-        const currentIndex = tabs.indexOf(currentTab);
-        if (currentIndex > 0) {
-            const prevTab = tabs[currentIndex - 1];
-            // If navigating back to Explore from the right (e.g. from Favorites/Reviews),
-            // start at Showcase for symmetric swipe navigation
-            navigateTo(prevTab, prevTab === 'Explore' ? { subTab: 'reels' } : undefined);
+            console.warn('Explore swipe failed:', e);
         }
     };
 
@@ -105,31 +101,29 @@ export default function TabSwipeHandler({
         PanResponder.create({
             onStartShouldSetPanResponder: () => false,
             onStartShouldSetPanResponderCapture: () => false,
-            onMoveShouldSetPanResponder: (_, gesture) => {
-                if (disableSwipe) return false;
-                // Only capture if horizontal movement exceeds 40px and is at least 2.5x the vertical movement
-                const dx = Math.abs(gesture.dx);
-                const dy = Math.abs(gesture.dy);
-                return dx > 40 && dx > dy * 2.5;
+            onMoveShouldSetPanResponder: (_, g) => {
+                if (!enabled()) return false;
+                // Clearly sideways: over 40px and at least 2.5x the vertical movement
+                const dx = Math.abs(g.dx);
+                return dx > 40 && dx > Math.abs(g.dy) * 2.5;
             },
-            onMoveShouldSetPanResponderCapture: (_, gesture) => {
-                if (disableSwipe) return false;
-                const dx = Math.abs(gesture.dx);
-                const dy = Math.abs(gesture.dy);
-                return dx > 50 && dx > dy * 3;
+            onMoveShouldSetPanResponderCapture: (_, g) => {
+                if (!enabled()) return false;
+                const dx = Math.abs(g.dx);
+                return dx > 50 && dx > Math.abs(g.dy) * 3;
             },
-            onPanResponderRelease: (_, gesture) => {
-                if (disableSwipe) return;
-                if (gesture.dx < -55 && Math.abs(gesture.vx) > 0.18) {
-                    handleSwipeLeft();
-                } else if (gesture.dx > 55 && Math.abs(gesture.vx) > 0.18) {
-                    handleSwipeRight();
-                }
+            onPanResponderRelease: (_, g) => {
+                if (!enabled()) return;
+                if (g.dx < -55 && Math.abs(g.vx) > 0.18) move(1);
+                else if (g.dx > 55 && Math.abs(g.vx) > 0.18) move(-1);
             },
             onPanResponderTerminationRequest: () => true,
         })
     ).current;
 
+    if (currentTab !== 'Explore') {
+        return <View style={[styles.container, style]}>{children}</View>;
+    }
     return (
         <View style={[styles.container, style]} {...panResponder.panHandlers}>
             {children}

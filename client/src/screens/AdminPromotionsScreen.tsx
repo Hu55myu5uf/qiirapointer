@@ -89,7 +89,7 @@ function suggestedPrice(prices: { days7: number; days30: number } | undefined, d
     return Math.round((prices.days30 / 30) * days / 100) * 100;
 }
 
-export default function AdminPromotionsScreen({ navigation }: any) {
+export default function AdminPromotionsScreen({ navigation, route }: any) {
     const { colors } = useTheme();
     const styles = useMemo(() => getStyles(colors), [colors]);
     const [filter, setFilter] = useState<State>('live');
@@ -104,6 +104,11 @@ export default function AdminPromotionsScreen({ navigation }: any) {
     const [cancelling, setCancelling] = useState<any | null>(null);
     const [openLog, setOpenLog] = useState<string | null>(null);
     const [section, setSection] = useState<'promotions' | 'requests' | 'push'>('promotions');
+    // Opened from a "New promotion request" notification: show the Requests tab
+    useEffect(() => {
+        const t = route?.params?.tab;
+        if (t === 'requests' || t === 'promotions' || t === 'push') setSection(t);
+    }, [route?.params?.tab]);
 
     const load = useCallback(async () => {
         try {

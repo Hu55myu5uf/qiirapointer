@@ -112,7 +112,8 @@ export type NotificationTarget =
     | { type: 'review'; vendorId: string }
     | { type: 'event'; eventId: string }
     | { type: 'promotion'; campaignId?: string; linkKind?: 'vendor' | 'event'; linkId?: string }
-    | { type: 'consent'; requestId?: string };
+    | { type: 'consent'; requestId?: string }
+    | { type: 'admin'; screen?: 'AdminPromotions' | 'AdminEvents'; tab?: string; eventId?: string };
 
 /**
  * Listen for notification taps (including the one that opened the app).

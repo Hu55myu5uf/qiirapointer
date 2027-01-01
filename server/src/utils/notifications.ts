@@ -20,6 +20,7 @@ export type NotificationType =
     | 'event'
     | 'community'
     | 'consent'
+    | 'admin'
     | 'system';
 
 export interface NotificationInput {

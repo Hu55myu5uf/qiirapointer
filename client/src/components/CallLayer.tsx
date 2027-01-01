@@ -40,7 +40,7 @@ export default function CallLayer() {
     return <ActiveCall key={ui.callId} params={ui} />;
 }
 
-const MINI_VIDEO = { w: 116, h: 168 };
+const MINI_VIDEO = { w: 124, h: 180 };
 const MINI_VOICE = { w: 244, h: 64 };
 const EDGE = 12;
 
@@ -417,7 +417,9 @@ function ActiveCall({ params }: { params: CallUiParams }) {
     }, [isMini, isVideoCall]);
     const pan = useRef(PanResponder.create({
         onStartShouldSetPanResponder: () => false,
-        onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) + Math.abs(g.dy) > 6,
+        // A finger always wobbles a little: only a clear move (over 12px) is a drag, so a tap
+        // still reaches the buttons and opens the call
+        onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) + Math.abs(g.dy) > 12,
         onPanResponderGrant: () => {
             pos.setOffset(posRef.current);
             pos.setValue({ x: 0, y: 0 });
@@ -425,6 +427,12 @@ function ActiveCall({ params }: { params: CallUiParams }) {
         onPanResponderMove: Animated.event([null, { dx: pos.x, dy: pos.y }], { useNativeDriver: false }),
         onPanResponderRelease: (_e, g) => {
             pos.flattenOffset();
+            // Barely moved: that was a tap, not a drag, so open the call
+            if (Math.abs(g.dx) + Math.abs(g.dy) < 18) {
+                settleRef.current(posRef.current.x, posRef.current.y);
+                expandRef.current();
+                return;
+            }
             settleRef.current(posRef.current.x + g.dx, posRef.current.y + g.dy);
         },
         onPanResponderTerminate: (_e, g) => {
@@ -434,6 +442,8 @@ function ActiveCall({ params }: { params: CallUiParams }) {
     })).current;
     const settleRef = useRef(settle);
     settleRef.current = settle;
+    const expandRef = useRef(() => setCallView('full'));
+    expandRef.current = () => setCallView('full');
 
     const statusText = callStatus === 'ended'
         ? 'Call Ended'
@@ -497,10 +507,18 @@ function ActiveCall({ params }: { params: CallUiParams }) {
                                 </View>
                             )}
                         </TouchableOpacity>
+                        {/* Open full screen */}
+                        <TouchableOpacity style={styles.miniExpand} onPress={() => setCallView('full')} accessibilityRole="button"
+                            accessibilityLabel="Open the call full screen" hitSlop={8}>
+                            <Ionicons name="expand" size={15} color="#FFFFFF" />
+                        </TouchableOpacity>
                         <View style={styles.miniVideoBar} pointerEvents="box-none">
-                            {isMuted ? <Ionicons name="mic-off" size={14} color="#FFFFFF" style={styles.miniBadge} /> : <View />}
-                            <TouchableOpacity style={styles.miniEndSmall} onPress={() => finish(true)} accessibilityLabel="End call" hitSlop={8}>
-                                <Ionicons name="call" size={14} color="#FFFFFF" style={{ transform: [{ rotate: '135deg' }] }} />
+                            <TouchableOpacity style={[styles.miniVideoBtn, isMuted && styles.miniVideoBtnOn]} onPress={handleToggleMute}
+                                accessibilityRole="button" accessibilityLabel={isMuted ? 'Unmute' : 'Mute'} hitSlop={6}>
+                                <Ionicons name={isMuted ? 'mic-off' : 'mic'} size={16} color={isMuted ? '#EF4444' : '#FFFFFF'} />
+                            </TouchableOpacity>
+                            <TouchableOpacity style={styles.miniEndSmall} onPress={() => finish(true)} accessibilityRole="button" accessibilityLabel="End call" hitSlop={8}>
+                                <Ionicons name="call" size={18} color="#FFFFFF" style={{ transform: [{ rotate: '135deg' }] }} />
                             </TouchableOpacity>
                         </View>
                     </View>
@@ -930,16 +948,32 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'space-between',
     },
-    miniBadge: {
-        backgroundColor: 'rgba(0,0,0,0.55)',
-        borderRadius: 10,
-        padding: 3,
-        overflow: 'hidden',
-    },
-    miniEndSmall: {
+    miniExpand: {
+        position: 'absolute',
+        top: 6,
+        right: 6,
         width: 30,
         height: 30,
         borderRadius: 15,
+        backgroundColor: 'rgba(0,0,0,0.55)',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    miniVideoBtn: {
+        width: 36,
+        height: 36,
+        borderRadius: 18,
+        backgroundColor: 'rgba(0,0,0,0.55)',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    miniVideoBtnOn: {
+        backgroundColor: 'rgba(255,255,255,0.9)',
+    },
+    miniEndSmall: {
+        width: 40,
+        height: 40,
+        borderRadius: 20,
         backgroundColor: '#EF4444',
         alignItems: 'center',
         justifyContent: 'center',

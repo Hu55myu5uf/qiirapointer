@@ -14,6 +14,7 @@ import {
     REQUEST_TYPES, RequestType, REQUEST_PLACEMENT, REQUEST_DAYS, promotionRequestsEnabled,
 } from '../utils/promotions';
 import { createNotification } from '../utils/notifications';
+import { notifyAdmins } from '../utils/adminAlerts';
 
 const router = Router();
 
@@ -325,19 +326,18 @@ router.post('/requests', authenticateUser, writeLimiter, async (req: Request, re
             note: str(b.note, 300), status: 'pending', createdAt: now, updatedAt: now,
         };
         await ref.set(record);
+        const KIND: Record<RequestType, string> = { post: 'post', showcase: 'Showcase video', event: 'event', listing: 'home', community: 'community' };
+        const who = (await getDisplayProfile(uid)).name || 'A vendor';
+        notifyAdmins({
+            title: 'New promotion request',
+            body: `${who} asked to promote a ${KIND[type]} for ${days} days.`,
+            screen: 'AdminPromotions', tab: 'requests',
+        }, `promotion_request_${ref.id}_${now}`);
         res.status(201).json({ request: { id: ref.id, ...record } });
     } catch (e) { fail(res, e, 'Request promotion'); }
 });
 
 // ------------------------------------------------------------------ a vendor's own promotions
-
-/** Tell every admin (Notifications page). Best effort. */
-async function notifyAdmins(title: string, body: string, key: string) {
-    try {
-        const admins = await db.collection('users').where('role', '==', 'admin').limit(20).get();
-        await Promise.all(admins.docs.map(d => createNotification(d.id, { type: 'system', title, body }, key)));
-    } catch (e: any) { console.warn('Admin note:', e?.message); }
-}
 
 /**
  * @route   GET /api/promotions/mine
@@ -403,11 +403,11 @@ router.post('/mine/:id/stop', authenticateUser, writeLimiter, async (req: Reques
         invalidatePromotions();
         const who = (await getDisplayProfile(uid)).name || 'A vendor';
         const paid = Boolean(p.payment && p.payment.amountNaira > 0);
-        notifyAdmins(
-            state === 'awaiting_payment' ? 'Promotion cancelled by vendor' : 'Promotion stopped by vendor',
-            `${who} ${state === 'awaiting_payment' ? 'cancelled' : 'stopped'} their ${PLACEMENTS[p.placement as Placement]?.label || 'promotion'}.${paid && state !== 'awaiting_payment' ? ' It was paid: decide whether to refund.' : ''}`,
-            `promotion_stop_${p.id}`,
-        );
+        notifyAdmins({
+            title: state === 'awaiting_payment' ? 'Promotion cancelled by vendor' : 'Promotion stopped by vendor',
+            body: `${who} ${state === 'awaiting_payment' ? 'cancelled' : 'stopped'} their ${PLACEMENTS[p.placement as Placement]?.label || 'promotion'}.${paid && state !== 'awaiting_payment' ? ' It was paid: decide whether to refund.' : ''}`,
+            screen: 'AdminPromotions',
+        }, `promotion_stop_${p.id}`);
         res.json({ message: state === 'awaiting_payment' ? 'Promotion cancelled' : 'Promotion stopped' });
     } catch (e) { fail(res, e, 'Stop promotion'); }
 });

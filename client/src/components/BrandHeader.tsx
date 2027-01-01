@@ -87,6 +87,35 @@ export function HeaderIconButton({
 }
 
 /**
+ * Map / List switch. An icon alone (the old folded-map outline) was easy to miss, so this is a
+ * small pill with a location pin and the word "Map"; while the map is showing it turns brand
+ * coloured and reads "List", which says both where you are and how to get back.
+ */
+export function MapToggleButton({ mapOn, onPress, style }: { mapOn: boolean; onPress: () => void; style?: any }) {
+    const { colors } = useTheme();
+    const fg = mapOn ? colors.textInverse : colors.textPrimary;
+    return (
+        <TouchableOpacity
+            onPress={onPress}
+            style={[styles.mapToggleHit, style]}
+            accessibilityRole="button"
+            accessibilityLabel={mapOn ? 'Show list' : 'Show map'}
+            hitSlop={4}
+        >
+            <View style={[
+                styles.mapToggle,
+                mapOn
+                    ? { backgroundColor: colors.primary, borderColor: colors.primary }
+                    : { backgroundColor: colors.surfaceLight, borderColor: colors.border },
+            ]}>
+                <Ionicons name={mapOn ? 'list' : 'location'} size={15} color={mapOn ? fg : colors.primary} />
+                <Text style={[styles.mapToggleText, { color: fg }]}>{mapOn ? 'List' : 'Map'}</Text>
+            </View>
+        </TouchableOpacity>
+    );
+}
+
+/**
  * The top bar of the main tabs: Pointer wordmark on the left; the screen's own buttons and the
  * notifications bell on the right. Covers the status bar area itself.
  */
@@ -233,6 +262,25 @@ const styles = StyleSheet.create({
         height: 44,
         alignItems: 'center',
         justifyContent: 'center',
+    },
+    mapToggleHit: {
+        height: 44,
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingHorizontal: 2,
+    },
+    mapToggle: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        height: 32,
+        paddingHorizontal: 10,
+        borderRadius: 16,
+        borderWidth: 1,
+    },
+    mapToggleText: {
+        fontSize: 13,
+        fontWeight: '700',
     },
     iconCircle: {
         width: 36,

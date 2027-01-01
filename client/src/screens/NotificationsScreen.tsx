@@ -22,7 +22,7 @@ import { PLACEHOLDER_AVATARS } from '../assets';
 
 type AppNotification = {
     id: string;
-    type: 'missed_call' | 'review' | 'verification_approved' | 'verification_rejected' | 'listing_rejected' | 'mention' | 'reply' | 'community' | 'event' | 'system' | 'consent' | 'repost';
+    type: 'missed_call' | 'review' | 'verification_approved' | 'verification_rejected' | 'listing_rejected' | 'mention' | 'reply' | 'community' | 'event' | 'system' | 'consent' | 'repost' | 'admin';
     title: string;
     body: string;
     actorId?: string | null;
@@ -48,6 +48,7 @@ const ICONS: Record<AppNotification['type'], { name: string; tint: 'error' | 'pr
     system: { name: 'information-circle', tint: 'primary' },
     consent: { name: 'people-circle', tint: 'primary' },
     repost: { name: 'repeat', tint: 'success' },
+    admin: { name: 'shield', tint: 'warning' },
 };
 
 function ago(iso: string): string {
@@ -136,7 +137,14 @@ export default function NotificationsScreen({ navigation }: any) {
             case 'verification_rejected':
             case 'listing_rejected':
             case 'system':
-                navigation.navigate('Profile');
+                // Admins have no Profile tab
+                if (userRole !== 'admin') navigation.navigate('Profile');
+                return;
+            case 'admin':
+                // "New promotion request" / "New event to review": the admin screen and tab
+                if (userRole === 'admin' && (n.data?.screen === 'AdminPromotions' || n.data?.screen === 'AdminEvents')) {
+                    navigation.navigate('Dashboard', { screen: n.data.screen, params: { tab: n.data.tab }, initial: false });
+                }
                 return;
             case 'community':
                 if (n.data?.communityId) {

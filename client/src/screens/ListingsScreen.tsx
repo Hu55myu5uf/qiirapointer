@@ -16,7 +16,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Location from 'expo-location';
 import { Image } from '../components/CachedImage';
 import MapView, { Marker, Callout } from '../components/MapView';
-import { useCollapsibleHeader } from '../components/BrandHeader';
+import { useCollapsibleHeader, MapToggleButton } from '../components/BrandHeader';
+import TabSwipeHandler from '../components/TabSwipeHandler';
 import { useTheme } from '../context/ThemeContext';
 import { listingAPI } from '../services/api';
 import { useAuthStore } from '../store/authStore';
@@ -137,172 +138,172 @@ export default function ListingsScreen({ navigation, route }: any) {
     const region = withPins[0]?.approxLocation || coords || { latitude: 6.5244, longitude: 3.3792 };
 
     return (
-        <View style={styles.container}>
-            {!agentId ? (<Animated.View style={[styles.top, collapsible.style]} onLayout={collapsible.onLayout}>
-                <View style={styles.searchRow}>
-                    <View style={styles.search}>
-                        <Ionicons name="search-outline" size={18} color={colors.textTertiary} />
-                        <TextInput
-                            style={styles.searchInput}
-                            placeholder="Area, estate or keyword"
-                            placeholderTextColor={colors.textTertiary}
-                            value={q}
-                            onChangeText={setQ}
-                            returnKeyType="search"
-                            onSubmitEditing={() => load()}
-                        />
-                    </View>
-                    <TouchableOpacity style={styles.iconButton} onPress={() => { setDraft(filters); setFilterOpen(true); }} accessibilityRole="button" accessibilityLabel={`Filters${activeCount ? `, ${activeCount} on` : ''}`}>
-                        <Ionicons name="options-outline" size={20} color={activeCount ? colors.primary : colors.textPrimary} />
-                        {activeCount ? <View style={styles.dot} /> : null}
-                    </TouchableOpacity>
-                    <TouchableOpacity style={styles.iconButton} onPress={() => setMapMode(m => !m)} accessibilityRole="button" accessibilityLabel={mapMode ? 'Show list' : 'Show map'}>
-                        <Ionicons name={mapMode ? 'list-outline' : 'map-outline'} size={20} color={colors.textPrimary} />
-                    </TouchableOpacity>
-                </View>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-                    {[{ key: '', label: 'All' }, ...LISTING_PURPOSES].map(p => (
-                        <TouchableOpacity key={p.key || 'all'} style={[styles.chip, filters.purpose === p.key && styles.chipActive]} onPress={() => setFilters(f => ({ ...f, purpose: p.key }))} accessibilityRole="button" accessibilityState={{ selected: filters.purpose === p.key }}>
-                            <Text style={[styles.chipText, filters.purpose === p.key && styles.chipTextActive]}>{p.label}</Text>
+        <TabSwipeHandler currentTab="Explore" activeSubTab="homes" navigation={navigation} disableSwipe={mapMode || !!agentId}>
+            <View style={styles.container}>
+                {!agentId ? (<Animated.View style={[styles.top, collapsible.style]} onLayout={collapsible.onLayout}>
+                    <View style={styles.searchRow}>
+                        <View style={styles.search}>
+                            <Ionicons name="search-outline" size={18} color={colors.textTertiary} />
+                            <TextInput
+                                style={styles.searchInput}
+                                placeholder="Area, estate or keyword"
+                                placeholderTextColor={colors.textTertiary}
+                                value={q}
+                                onChangeText={setQ}
+                                returnKeyType="search"
+                                onSubmitEditing={() => load()}
+                            />
+                        </View>
+                        <TouchableOpacity style={styles.iconButton} onPress={() => { setDraft(filters); setFilterOpen(true); }} accessibilityRole="button" accessibilityLabel={`Filters${activeCount ? `, ${activeCount} on` : ''}`}>
+                            <Ionicons name="options-outline" size={20} color={activeCount ? colors.primary : colors.textPrimary} />
+                            {activeCount ? <View style={styles.dot} /> : null}
                         </TouchableOpacity>
-                    ))}
-                </ScrollView>
-                <View style={styles.safety}>
-                    <Ionicons name="shield-checkmark-outline" size={14} color={colors.textSecondary} />
-                    <Text style={styles.safetyText}>Never pay before inspecting. Pointer never asks you to pay an agent.</Text>
-                </View>
-            </Animated.View>) : null}
+                        <MapToggleButton mapOn={mapMode} onPress={() => setMapMode(m => !m)} />
+                    </View>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+                        {[{ key: '', label: 'All' }, ...LISTING_PURPOSES].map(p => (
+                            <TouchableOpacity key={p.key || 'all'} style={[styles.chip, filters.purpose === p.key && styles.chipActive]} onPress={() => setFilters(f => ({ ...f, purpose: p.key }))} accessibilityRole="button" accessibilityState={{ selected: filters.purpose === p.key }}>
+                                <Text style={[styles.chipText, filters.purpose === p.key && styles.chipTextActive]}>{p.label}</Text>
+                            </TouchableOpacity>
+                        ))}
+                    </ScrollView>
+                    <View style={styles.safety}>
+                        <Ionicons name="shield-checkmark-outline" size={14} color={colors.textSecondary} />
+                        <Text style={styles.safetyText}>Never pay before inspecting. Pointer never asks you to pay an agent.</Text>
+                    </View>
+                </Animated.View>) : null}
 
-            {loading ? (
-                <ActivityIndicator style={{ marginTop: collapsible.height + 40 }} color={colors.primary} />
-            ) : mapMode ? (
-                <View style={{ flex: 1 }}>
-                <MapView
-                    style={{ flex: 1 }}
-                    initialRegion={{ ...region, latitudeDelta: 0.2, longitudeDelta: 0.2 }}
-                    showsUserLocation
-                    topInset={agentId ? undefined : collapsible.overlap}
-                    chromeHidden={collapsible.hidden}
-                    onMoveStart={agentId ? undefined : () => collapsible.setHidden(true)}
-                    onMapTap={agentId ? undefined : () => collapsible.setHidden(false)}
-                >
-                    {withPins.map(l => (
-                        <Marker key={l.id} coordinate={l.approxLocation} title={priceLabel(l.price, l.pricePeriod)} description={l.title}>
-                            <Callout onPress={() => navigation.navigate('ListingDetail', { listingId: l.id })}>
-                                <View style={{ maxWidth: 220 }}>
-                                    <Text style={{ fontWeight: '700' }}>{priceLabel(l.price, l.pricePeriod)}</Text>
-                                    <Text numberOfLines={2}>{l.title}</Text>
-                                    <Text style={{ color: colors.primary, marginTop: 4 }}>Tap for details</Text>
-                                </View>
-                            </Callout>
-                        </Marker>
-                    ))}
-                </MapView>
-                {!agentId && collapsible.hidden ? (
-                    <TouchableOpacity style={styles.mapSearchPill} onPress={() => collapsible.setHidden(false)}
-                        accessibilityRole="button" accessibilityLabel="Show search and filters">
-                        <Ionicons name="search" size={16} color={colors.textPrimary} />
-                        <Text style={styles.mapSearchPillText}>Search</Text>
+                {loading ? (
+                    <ActivityIndicator style={{ marginTop: collapsible.height + 40 }} color={colors.primary} />
+                ) : mapMode ? (
+                    <View style={{ flex: 1 }}>
+                    <MapView
+                        style={{ flex: 1 }}
+                        initialRegion={{ ...region, latitudeDelta: 0.2, longitudeDelta: 0.2 }}
+                        showsUserLocation
+                        topInset={agentId ? undefined : collapsible.overlap}
+                        chromeHidden={collapsible.hidden}
+                        onMoveStart={agentId ? undefined : () => collapsible.setHidden(true)}
+                        onMapTap={agentId ? undefined : () => collapsible.setHidden(false)}
+                    >
+                        {withPins.map(l => (
+                            <Marker key={l.id} coordinate={l.approxLocation} title={priceLabel(l.price, l.pricePeriod)} description={l.title}>
+                                <Callout onPress={() => navigation.navigate('ListingDetail', { listingId: l.id })}>
+                                    <View style={{ maxWidth: 220 }}>
+                                        <Text style={{ fontWeight: '700' }}>{priceLabel(l.price, l.pricePeriod)}</Text>
+                                        <Text numberOfLines={2}>{l.title}</Text>
+                                        <Text style={{ color: colors.primary, marginTop: 4 }}>Tap for details</Text>
+                                    </View>
+                                </Callout>
+                            </Marker>
+                        ))}
+                    </MapView>
+                    {!agentId && collapsible.hidden ? (
+                        <TouchableOpacity style={styles.mapSearchPill} onPress={() => collapsible.setHidden(false)}
+                            accessibilityRole="button" accessibilityLabel="Show search and filters">
+                            <Ionicons name="search" size={16} color={colors.textPrimary} />
+                            <Text style={styles.mapSearchPillText}>Search</Text>
+                        </TouchableOpacity>
+                    ) : null}
+                    </View>
+                ) : (
+                    <FlashList
+                        data={listings}
+                        keyExtractor={l => l.id}
+                        renderItem={renderCard}
+                        ListHeaderComponent={featuredHomes.length ? <FeaturedRow kind="listing" promos={featuredHomes} navigation={navigation} /> : null}
+                        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} progressViewOffset={collapsible.height} colors={[colors.primary]} tintColor={colors.primary} />}
+                        contentContainerStyle={{ paddingBottom: 100, paddingTop: collapsible.height + SPACING.sm }}
+                        onScroll={collapsible.onScroll}
+                        scrollEventThrottle={16}
+                        ListEmptyComponent={
+                            <View style={styles.empty}>
+                                <Ionicons name="home-outline" size={44} color={colors.textTertiary} />
+                                <Text style={styles.emptyTitle}>No places match</Text>
+                                <Text style={styles.emptyText}>Try another area, price range or fewer filters.</Text>
+                            </View>
+                        }
+                    />
+                )}
+
+                {userRole === 'vendor' && !agentId ? (
+                    <TouchableOpacity style={styles.fab} onPress={() => navigation.navigate('ListingForm')} accessibilityRole="button" accessibilityLabel="List a place">
+                        <Ionicons name="add" size={22} color={colors.textInverse} />
+                        <Text style={styles.fabText}>List a place</Text>
                     </TouchableOpacity>
                 ) : null}
-                </View>
-            ) : (
-                <FlashList
-                    data={listings}
-                    keyExtractor={l => l.id}
-                    renderItem={renderCard}
-                    ListHeaderComponent={featuredHomes.length ? <FeaturedRow kind="listing" promos={featuredHomes} navigation={navigation} /> : null}
-                    refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} progressViewOffset={collapsible.height} colors={[colors.primary]} tintColor={colors.primary} />}
-                    contentContainerStyle={{ paddingBottom: 100, paddingTop: collapsible.height + SPACING.sm }}
-                    onScroll={collapsible.onScroll}
-                    scrollEventThrottle={16}
-                    ListEmptyComponent={
-                        <View style={styles.empty}>
-                            <Ionicons name="home-outline" size={44} color={colors.textTertiary} />
-                            <Text style={styles.emptyTitle}>No places match</Text>
-                            <Text style={styles.emptyText}>Try another area, price range or fewer filters.</Text>
-                        </View>
-                    }
-                />
-            )}
 
-            {userRole === 'vendor' && !agentId ? (
-                <TouchableOpacity style={styles.fab} onPress={() => navigation.navigate('ListingForm')} accessibilityRole="button" accessibilityLabel="List a place">
-                    <Ionicons name="add" size={22} color={colors.textInverse} />
-                    <Text style={styles.fabText}>List a place</Text>
-                </TouchableOpacity>
-            ) : null}
-
-            {/* Filters */}
-            <Modal visible={filterOpen} animationType="slide" transparent onRequestClose={() => setFilterOpen(false)}>
-                <View style={styles.modalWrap}>
-                    <View style={styles.modal}>
-                        <View style={styles.modalHead}>
-                            <Text style={styles.modalTitle}>Filters</Text>
-                            <TouchableOpacity onPress={() => setFilterOpen(false)} accessibilityRole="button" accessibilityLabel="Close" hitSlop={10}>
-                                <Ionicons name="close" size={24} color={colors.textPrimary} />
-                            </TouchableOpacity>
-                        </View>
-                        <ScrollView style={{ maxHeight: 460 }}>
-                            <Text style={styles.label}>Property type</Text>
-                            <View style={styles.wrap}>
-                                {[{ key: '', label: 'Any' }, ...PROPERTY_TYPES].map(t => (
-                                    <TouchableOpacity key={t.key || 'any'} style={[styles.chip, draft.type === t.key && styles.chipActive]} onPress={() => setDraft(d => ({ ...d, type: t.key }))}>
-                                        <Text style={[styles.chipText, draft.type === t.key && styles.chipTextActive]}>{t.label}</Text>
-                                    </TouchableOpacity>
-                                ))}
+                {/* Filters */}
+                <Modal visible={filterOpen} animationType="slide" transparent onRequestClose={() => setFilterOpen(false)}>
+                    <View style={styles.modalWrap}>
+                        <View style={styles.modal}>
+                            <View style={styles.modalHead}>
+                                <Text style={styles.modalTitle}>Filters</Text>
+                                <TouchableOpacity onPress={() => setFilterOpen(false)} accessibilityRole="button" accessibilityLabel="Close" hitSlop={10}>
+                                    <Ionicons name="close" size={24} color={colors.textPrimary} />
+                                </TouchableOpacity>
                             </View>
-                            <Text style={styles.label}>State</Text>
-                            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-                                {['', ...NIGERIAN_STATES].map(s => (
-                                    <TouchableOpacity key={s || 'any'} style={[styles.chip, draft.state === s && styles.chipActive]} onPress={() => setDraft(d => ({ ...d, state: s }))}>
-                                        <Text style={[styles.chipText, draft.state === s && styles.chipTextActive]}>{s || 'Any'}</Text>
-                                    </TouchableOpacity>
-                                ))}
+                            <ScrollView style={{ maxHeight: 460 }}>
+                                <Text style={styles.label}>Property type</Text>
+                                <View style={styles.wrap}>
+                                    {[{ key: '', label: 'Any' }, ...PROPERTY_TYPES].map(t => (
+                                        <TouchableOpacity key={t.key || 'any'} style={[styles.chip, draft.type === t.key && styles.chipActive]} onPress={() => setDraft(d => ({ ...d, type: t.key }))}>
+                                            <Text style={[styles.chipText, draft.type === t.key && styles.chipTextActive]}>{t.label}</Text>
+                                        </TouchableOpacity>
+                                    ))}
+                                </View>
+                                <Text style={styles.label}>State</Text>
+                                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                                    {['', ...NIGERIAN_STATES].map(s => (
+                                        <TouchableOpacity key={s || 'any'} style={[styles.chip, draft.state === s && styles.chipActive]} onPress={() => setDraft(d => ({ ...d, state: s }))}>
+                                            <Text style={[styles.chipText, draft.state === s && styles.chipTextActive]}>{s || 'Any'}</Text>
+                                        </TouchableOpacity>
+                                    ))}
+                                </ScrollView>
+                                <Text style={styles.label}>Price (₦)</Text>
+                                <View style={{ flexDirection: 'row', gap: SPACING.sm }}>
+                                    <TextInput style={[styles.input, { flex: 1 }]} keyboardType="number-pad" placeholder="Min" placeholderTextColor={colors.textTertiary} value={draft.minPrice} onChangeText={t => setDraft(d => ({ ...d, minPrice: t }))} />
+                                    <TextInput style={[styles.input, { flex: 1 }]} keyboardType="number-pad" placeholder="Max" placeholderTextColor={colors.textTertiary} value={draft.maxPrice} onChangeText={t => setDraft(d => ({ ...d, maxPrice: t }))} />
+                                </View>
+                                <Text style={styles.label}>Bedrooms (at least)</Text>
+                                <View style={styles.wrap}>
+                                    {['', '1', '2', '3', '4', '5'].map(b => (
+                                        <TouchableOpacity key={b || 'any'} style={[styles.chip, draft.bedrooms === b && styles.chipActive]} onPress={() => setDraft(d => ({ ...d, bedrooms: b }))}>
+                                            <Text style={[styles.chipText, draft.bedrooms === b && styles.chipTextActive]}>{b ? `${b}+` : 'Any'}</Text>
+                                        </TouchableOpacity>
+                                    ))}
+                                </View>
+                                <Text style={styles.label}>Furnishing</Text>
+                                <View style={styles.wrap}>
+                                    {[{ key: '', label: 'Any' }, ...FURNISHED_OPTIONS].map(f => (
+                                        <TouchableOpacity key={f.key || 'any'} style={[styles.chip, draft.furnished === f.key && styles.chipActive]} onPress={() => setDraft(d => ({ ...d, furnished: f.key }))}>
+                                            <Text style={[styles.chipText, draft.furnished === f.key && styles.chipTextActive]}>{f.label}</Text>
+                                        </TouchableOpacity>
+                                    ))}
+                                </View>
+                                <TouchableOpacity
+                                    style={[styles.chip, { alignSelf: 'flex-start', marginTop: SPACING.md }, draft.nearMe && styles.chipActive]}
+                                    onPress={async () => {
+                                        if (!draft.nearMe && !coords && !(await askLocation())) return;
+                                        setDraft(d => ({ ...d, nearMe: !d.nearMe }));
+                                    }}
+                                >
+                                    <Text style={[styles.chipText, draft.nearMe && styles.chipTextActive]}>📍 Nearest to me first</Text>
+                                </TouchableOpacity>
                             </ScrollView>
-                            <Text style={styles.label}>Price (₦)</Text>
-                            <View style={{ flexDirection: 'row', gap: SPACING.sm }}>
-                                <TextInput style={[styles.input, { flex: 1 }]} keyboardType="number-pad" placeholder="Min" placeholderTextColor={colors.textTertiary} value={draft.minPrice} onChangeText={t => setDraft(d => ({ ...d, minPrice: t }))} />
-                                <TextInput style={[styles.input, { flex: 1 }]} keyboardType="number-pad" placeholder="Max" placeholderTextColor={colors.textTertiary} value={draft.maxPrice} onChangeText={t => setDraft(d => ({ ...d, maxPrice: t }))} />
+                            <View style={{ flexDirection: 'row', gap: SPACING.sm, marginTop: SPACING.md }}>
+                                <TouchableOpacity style={[styles.button, styles.buttonOutline]} onPress={() => setDraft({ ...EMPTY, purpose: draft.purpose })}>
+                                    <Text style={[styles.buttonText, { color: colors.textPrimary }]}>Clear</Text>
+                                </TouchableOpacity>
+                                <TouchableOpacity style={[styles.button, styles.buttonFilled, { flex: 1 }]} onPress={() => { setFilters(draft); setFilterOpen(false); }}>
+                                    <Text style={[styles.buttonText, { color: colors.textInverse }]}>Show results</Text>
+                                </TouchableOpacity>
                             </View>
-                            <Text style={styles.label}>Bedrooms (at least)</Text>
-                            <View style={styles.wrap}>
-                                {['', '1', '2', '3', '4', '5'].map(b => (
-                                    <TouchableOpacity key={b || 'any'} style={[styles.chip, draft.bedrooms === b && styles.chipActive]} onPress={() => setDraft(d => ({ ...d, bedrooms: b }))}>
-                                        <Text style={[styles.chipText, draft.bedrooms === b && styles.chipTextActive]}>{b ? `${b}+` : 'Any'}</Text>
-                                    </TouchableOpacity>
-                                ))}
-                            </View>
-                            <Text style={styles.label}>Furnishing</Text>
-                            <View style={styles.wrap}>
-                                {[{ key: '', label: 'Any' }, ...FURNISHED_OPTIONS].map(f => (
-                                    <TouchableOpacity key={f.key || 'any'} style={[styles.chip, draft.furnished === f.key && styles.chipActive]} onPress={() => setDraft(d => ({ ...d, furnished: f.key }))}>
-                                        <Text style={[styles.chipText, draft.furnished === f.key && styles.chipTextActive]}>{f.label}</Text>
-                                    </TouchableOpacity>
-                                ))}
-                            </View>
-                            <TouchableOpacity
-                                style={[styles.chip, { alignSelf: 'flex-start', marginTop: SPACING.md }, draft.nearMe && styles.chipActive]}
-                                onPress={async () => {
-                                    if (!draft.nearMe && !coords && !(await askLocation())) return;
-                                    setDraft(d => ({ ...d, nearMe: !d.nearMe }));
-                                }}
-                            >
-                                <Text style={[styles.chipText, draft.nearMe && styles.chipTextActive]}>📍 Nearest to me first</Text>
-                            </TouchableOpacity>
-                        </ScrollView>
-                        <View style={{ flexDirection: 'row', gap: SPACING.sm, marginTop: SPACING.md }}>
-                            <TouchableOpacity style={[styles.button, styles.buttonOutline]} onPress={() => setDraft({ ...EMPTY, purpose: draft.purpose })}>
-                                <Text style={[styles.buttonText, { color: colors.textPrimary }]}>Clear</Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity style={[styles.button, styles.buttonFilled, { flex: 1 }]} onPress={() => { setFilters(draft); setFilterOpen(false); }}>
-                                <Text style={[styles.buttonText, { color: colors.textInverse }]}>Show results</Text>
-                            </TouchableOpacity>
                         </View>
                     </View>
-                </View>
-            </Modal>
-        </View>
+                </Modal>
+            </View>
+        </TabSwipeHandler>
     );
 }
 

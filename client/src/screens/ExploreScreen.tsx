@@ -234,7 +234,7 @@ export default function ExploreScreen({ navigation, route }: any) {
         } else if (route?.params?.initialSubTab) {
             setActiveTab(route.params.initialSubTab);
         }
-    }, [route?.params?.subTab, route?.params?.initialSubTab]);
+    }, [route?.params?.subTab, route?.params?.initialSubTab, route?.params?.at]); // `at`: a swipe back from Homes re-applies the page
 
     // Opened from a notification ("X mentioned you"): show that post's comments
     useEffect(() => {
