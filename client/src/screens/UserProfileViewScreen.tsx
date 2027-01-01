@@ -14,7 +14,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 // Cached, downscaled images (expo-image) with the same props as React Native Image
 import { Image } from '../components/CachedImage';
-import { authAPI, vendorAPI, moderationAPI } from '../services/api';
+import { authAPI, vendorAPI, moderationAPI, postAPI } from '../services/api';
 import { SPACING, FONT_SIZES, BORDER_RADIUS, SHADOWS, CONTENT_MAX_WIDTH } from '../constants/theme';
 import { useTheme } from '../context/ThemeContext';
 import { PLACEHOLDER_AVATARS } from '../assets';
@@ -27,6 +27,11 @@ import { verifiedTile, locationTile, categoryTile, sinceTile } from '../utils/pr
 import { openChat } from '../navigation/openChat';
 import { mayContactNow, useConsentStore } from '../store/consentStore';
 import { auth } from '../config/firebase';
+import { ProfileHero, HeroIconButton, HeroMainButton } from '../components/ProfileHero';
+import ProfileTabs from '../components/ProfileTabs';
+import { PostGrid, PostViewer, ViewerAction } from '../components/PostGrid';
+import CommentsSheet from '../components/CommentsSheet';
+import { useAuthStore } from '../store/authStore';
 
 export default function UserProfileViewScreen({ route, navigation }: any) {
     const { colors } = useTheme();
@@ -36,6 +41,14 @@ export default function UserProfileViewScreen({ route, navigation }: any) {
     const { userId, userName: initialName, userImage: initialImage, userRole: initialRole } = route.params || {};
 
     const [loading, setLoading] = useState(true);
+    // Their posts as a grid; tapping one opens it full size
+    const [tab, setTab] = useState<'posts' | 'about'>('posts');
+    const [posts, setPosts] = useState<any[]>([]);
+    const [postsLoading, setPostsLoading] = useState(true);
+    const [viewerIndex, setViewerIndex] = useState<number | null>(null);
+    const [commentsPost, setCommentsPost] = useState<any>(null);
+    const [reportPost, setReportPost] = useState<any>(null);
+    const viewerRole = useAuthStore(s => s.userRole);
     const [avatarError, setAvatarError] = useState(false);
     const [bannerError, setBannerError] = useState(false);
     const [profile, setProfile] = useState<any>({
@@ -55,7 +68,21 @@ export default function UserProfileViewScreen({ route, navigation }: any) {
         setAvatarError(false);
         setBannerError(false);
         fetchProfileData();
+        fetchPosts();
     }, [userId]);
+
+    const fetchPosts = async () => {
+        if (!userId) return;
+        setPostsLoading(true);
+        try {
+            const res = await postAPI.getVendorPosts(userId, auth.currentUser?.uid);
+            setPosts(res.data?.posts || []);
+        } catch {
+            setPosts([]);
+        } finally {
+            setPostsLoading(false);
+        }
+    };
 
     const fetchProfileData = async () => {
         try {
@@ -231,94 +258,54 @@ export default function UserProfileViewScreen({ route, navigation }: any) {
             </View>
 
             <ScrollView
-                contentContainerStyle={styles.scrollContent}
+                contentContainerStyle={styles.page}
                 showsVerticalScrollIndicator={false}
             >
-                {/* Profile Card */}
-                <View style={styles.profileCard}>
-                    {/* Banner */}
-                    <View style={styles.bannerContainer}>
-                        {profile.bannerImage && !bannerError ? (
-                            <Image
-                                source={{ uri: profile.bannerImage }}
-                                style={styles.banner}
-                                onError={() => setBannerError(true)}
-                            />
-                        ) : (
-                            <LinearGradient
-                                colors={
-                                    isVendor
-                                        ? [colors.primary, colors.primaryLight]
-                                        : [colors.primary, colors.primaryLight]
-                                }
-                                start={{ x: 0, y: 0 }}
-                                end={{ x: 1, y: 1 }}
-                                style={styles.banner}
-                            />
-                        )}
-                    </View>
+                {/* Cover, photo, name and buttons: the same layout as a vendor profile */}
+                <ProfileHero
+                    banner={profile.bannerImage && !bannerError ? profile.bannerImage : null}
+                    avatar={avatarUri}
+                    isVerified={pIsVerified}
+                    isAdmin={pIsAdmin}
+                    name={profile.fullName}
+                    username={profile.username}
+                    role={pIsAdmin ? { label: 'Pointer admin', icon: 'shield-checkmark' } : isVendor ? { label: 'Vendor', icon: 'storefront' } : { label: 'Client', icon: 'person' }}
+                    actions={isSelf ? null : (
+                        <>
+                            {profile.email ? <HeroIconButton icon="mail-outline" label="Email" onPress={handleEmail} color="#f59e0b" /> : null}
+                            {profile.phoneNumber ? <HeroIconButton icon="call-outline" label="Call" onPress={handleCall} color="#22c55e" /> : null}
+                            <HeroMainButton icon="chatbubble" label="Message" onPress={handleMessage} />
+                        </>
+                    )}
+                >
+                    {profile.category ? <Text style={styles.heroCategory}>{profile.category}</Text> : null}
+                </ProfileHero>
 
-                    {/* Avatar */}
-                    <View style={styles.avatarContainer}>
-                        <View style={styles.avatarWrapper}>
-                            <Image
-                                source={avatarUri}
-                                style={styles.avatar}
-                                onError={() => setAvatarError(true)}
-                            />
-                            <AvatarVerificationBadge isVerified={pIsVerified} isAdmin={pIsAdmin} size={24} />
-                            {!profile.isVerified && profile.role !== 'admin' && <View style={styles.onlineIndicator} />}
-                        </View>
-                    </View>
-
-                    {/* Name and Role */}
-                    <View style={styles.nameSection}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
-                            <Text style={styles.fullName}>{profile.fullName}</Text>
-                            <VerificationBadgeInline isVerified={pIsVerified} isAdmin={pIsAdmin} size={20} />
-                        </View>
-                        {profile.username ? (
-                            <Text style={{ color: colors.textSecondary, fontSize: 14, fontWeight: '600', textAlign: 'center', marginTop: 2 }}>@{profile.username}</Text>
-                        ) : null}
-                        <View style={styles.badgeRow}>
-                            <View style={[styles.roleBadge, isVendor ? styles.vendorBadge : styles.clientBadge]}>
-                                <Text style={[styles.roleBadgeText, isVendor ? styles.vendorBadgeText : styles.clientBadgeText]}>
-                                    {isVendor ? '🏢 Vendor' : '👤 Client'}
-                                </Text>
-                            </View>
-                            {profile.category ? (
-                                <View style={styles.categoryBadge}>
-                                    <Text style={styles.categoryBadgeText}>{profile.category}</Text>
-                                </View>
-                            ) : null}
-                        </View>
-                    </View>
-
-                    {/* Quick Actions */}
-                    <View style={styles.actionRow}>
-                        <TouchableOpacity style={styles.actionButton} onPress={handleMessage} disabled={isSelf}>
-                            <Ionicons name="chatbubble" size={20} color={colors.primary} />
-                            <Text style={styles.actionLabel}>Message</Text>
-                        </TouchableOpacity>
-                        {profile.phoneNumber ? (
-                            <TouchableOpacity style={styles.actionButton} onPress={handleCall}>
-                                <Ionicons name="call" size={20} color="#22c55e" />
-                                <Text style={styles.actionLabel}>Call</Text>
-                            </TouchableOpacity>
-                        ) : null}
-                        {profile.email ? (
-                            <TouchableOpacity style={styles.actionButton} onPress={handleEmail}>
-                                <Ionicons name="mail" size={20} color="#f59e0b" />
-                                <Text style={styles.actionLabel}>Email</Text>
-                            </TouchableOpacity>
-                        ) : null}
-                    </View>
+                <View style={styles.tabsWrap}>
+                    <ProfileTabs
+                        tabs={[{ key: 'posts', label: 'Posts' }, { key: 'about', label: 'About' }]}
+                        active={tab}
+                        onChange={setTab}
+                    />
                 </View>
 
-                {loading ? (
+                {tab === 'posts' ? (
+                    <View style={styles.tabsWrap}>
+                        {postsLoading ? (
+                            <ActivityIndicator size="small" color={colors.primary} style={{ marginTop: SPACING.lg }} />
+                        ) : posts.length ? (
+                            <PostGrid posts={posts} onOpen={setViewerIndex} />
+                        ) : (
+                            <View style={{ alignItems: 'center', paddingVertical: SPACING.xl, gap: 6 }}>
+                                <Ionicons name="images-outline" size={40} color={colors.textTertiary} />
+                                <Text style={{ color: colors.textSecondary, fontSize: FONT_SIZES.sm }}>No posts yet.</Text>
+                            </View>
+                        )}
+                    </View>
+                ) : loading ? (
                     <ActivityIndicator size="small" color={colors.primary} style={{ marginTop: SPACING.xl }} />
                 ) : (
-                    <>
+                    <View style={styles.tabsWrap}>
                         <AboutCard
                             title={isVendor ? 'About' : 'Profile'}
                             text={isVendor ? profile.description : null}
@@ -338,9 +325,61 @@ export default function UserProfileViewScreen({ route, navigation }: any) {
                                 <Text style={styles.cardBody}>{profile.services}</Text>
                             </View>
                         ) : null}
-                    </>
+                    </View>
                 )}
             </ScrollView>
+
+            {/* A post from the grid, full size: swipe for the next */}
+            <PostViewer
+                visible={viewerIndex !== null}
+                posts={posts}
+                startIndex={viewerIndex ?? 0}
+                onClose={() => setViewerIndex(null)}
+                title={profile.fullName || 'Posts'}
+                ownerName={profile.fullName}
+                ownerAvatar={profile.profileImage || null}
+                canLike={!isSelf}
+                onComments={(post) => setCommentsPost(post)}
+                actions={(post) => (
+                    <>
+                        {!isSelf ? <ViewerAction icon="flag-outline" label="Report" onPress={() => setReportPost(post)} /> : null}
+                        {viewerRole === 'admin' || isSelf ? (
+                            <ViewerAction icon="trash-outline" label="Delete" tone="danger" onPress={() => {
+                                Alert.alert('Delete post', 'Delete this post for good?', [
+                                    { text: 'Cancel', style: 'cancel' },
+                                    {
+                                        text: 'Delete', style: 'destructive', onPress: async () => {
+                                            try {
+                                                await postAPI.deletePost(post.id, { userId: auth.currentUser?.uid, role: viewerRole || undefined });
+                                                setPosts(prev => prev.filter(p => p.id !== post.id));
+                                            } catch (e: any) {
+                                                Alert.alert('Could not delete', e?.response?.data?.error || 'Please try again.');
+                                            }
+                                        },
+                                    },
+                                ]);
+                            }} />
+                        ) : null}
+                    </>
+                )}
+            />
+            <CommentsSheet
+                visible={Boolean(commentsPost)}
+                post={commentsPost}
+                onClose={() => setCommentsPost(null)}
+                onCountChange={(postId, delta) => setPosts(prev => prev.map(p => p.id === postId ? { ...p, commentsCount: Math.max(0, (p.commentsCount || 0) + delta) } : p))}
+                navigation={navigation}
+            />
+            {reportPost ? (
+                <ReportModal
+                    visible
+                    onClose={() => setReportPost(null)}
+                    targetType="post"
+                    targetId={reportPost.id}
+                    targetUserId={userId}
+                    targetTitle={reportPost.caption?.slice(0, 60) || 'Post'}
+                />
+            ) : null}
 
             <ReportModal
                 visible={reportModalVisible}
@@ -385,6 +424,19 @@ const getStyles = (colors: any, topInset: number = 0) => {
             fontSize: FONT_SIZES.lg,
             fontWeight: '700',
             color: colors.textPrimary,
+        },
+        page: {
+            width: '100%',
+            maxWidth: CONTENT_MAX_WIDTH,
+            alignSelf: 'center',
+            paddingBottom: SPACING.xl * 2,
+        },
+        tabsWrap: {
+            paddingHorizontal: SPACING.md,
+        },
+        heroCategory: {
+            fontSize: 13,
+            color: colors.textSecondary,
         },
         scrollContent: {
             width: '100%',

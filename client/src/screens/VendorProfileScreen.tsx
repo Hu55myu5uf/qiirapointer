@@ -59,6 +59,7 @@ import CategoryLabel from '../components/CategoryLabel';
 import { useMediaComposer } from '../hooks/useMediaComposer';
 import ProfileTabs from '../components/ProfileTabs';
 import { PromotionSheet, useMyPromotions, usePromotionRequestOptions, promotionLabel } from '../components/PromoteRequest';
+import { PostGrid, PostViewer, ViewerAction } from '../components/PostGrid';
 
 // Enable Debug Logs for Firebase
 setLogLevel('debug');
@@ -112,6 +113,8 @@ export default function VendorProfileScreen({ navigation }: any) {
 
     // Form State
     const [businessName, setBusinessName] = useState('');
+    // The post opened from the grid (index into posts), or null
+    const [viewerIndex, setViewerIndex] = useState<number | null>(null);
     const [username, setUsername] = useState('');
     // Business name, category, phone and photo can change once every 30 days: field -> next date
     const [fieldLocks, setFieldLocks] = useState<Record<string, string>>({});
@@ -910,65 +913,14 @@ export default function VendorProfileScreen({ navigation }: any) {
                                             </Text>
                                         </View>
                                     ) : (
-                                        <View style={{ gap: SPACING.md }}>
-                                            {posts.map((post) => (
-                                                <View key={post.id} style={{ backgroundColor: colors.surface, borderRadius: BORDER_RADIUS.md, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' }}>
-                                                    <Image
-                                                        source={{ uri: post.mediaUrl || post.thumbnailUrl || 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=400' }}
-                                                        style={{ width: '100%', height: 200, resizeMode: 'cover', backgroundColor: colors.surfaceLight }}
-                                                    />
-                                                    <View style={{ padding: SPACING.sm }}>
-                                                        <Text style={{ fontSize: FONT_SIZES.sm, color: colors.textPrimary, fontWeight: '600' }}>{post.caption}</Text>
-                                                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
-                                                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACING.sm }}>
-                                                                <Text style={{ fontSize: 11, color: colors.textSecondary }}>
-                                                                    ❤️ {post.likesCount || 0}
-                                                                </Text>
-                                                                <TouchableOpacity
-                                                                    style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.surfaceLight, paddingHorizontal: 6, paddingVertical: 2, borderRadius: BORDER_RADIUS.round }}
-                                                                    onPress={() => handleOpenComments(post)}
-                                                                >
-                                                                    <Ionicons name="chatbubble-outline" size={12} color={colors.primary} />
-                                                                    <Text style={{ fontSize: 11, color: colors.primary, fontWeight: '700' }}>
-                                                                        {post.commentsCount || 0} Comments (View/Reply)
-                                                                    </Text>
-                                                                </TouchableOpacity>
-                                                            </View>
-                                                            {post.price !== undefined && post.price !== null && post.price !== '' && Number(post.price) > 0 ? (
-                                                                <Text style={{ fontSize: 13, fontWeight: 'bold', color: colors.primary }}>
-                                                                    ₦{Number(post.price).toLocaleString()}
-                                                                </Text>
-                                                            ) : null}
-                                                        </View>
-                                                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: SPACING.xs, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 6, gap: 6 }}>
-                                                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1, flexWrap: 'wrap' }}>
-                                                                {post.type !== 'community' && (myPromotions.byTarget.get(post.id) || requestOptions?.enabled) ? (
-                                                                    <TouchableOpacity
-                                                                        style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4, paddingHorizontal: 8, borderRadius: BORDER_RADIUS.sm, flexShrink: 1, backgroundColor: myPromotions.byTarget.get(post.id)?.state === 'live' ? colors.primary : colors.surfaceLight }}
-                                                                        onPress={() => setPromotingPost(post)}
-                                                                        accessibilityRole="button"
-                                                                        accessibilityLabel={promotionLabel(myPromotions.byTarget.get(post.id))}
-                                                                    >
-                                                                        <Ionicons name={myPromotions.byTarget.get(post.id)?.state === 'live' ? 'megaphone' : 'megaphone-outline'} size={14} color={myPromotions.byTarget.get(post.id)?.state === 'live' ? '#fff' : colors.primary} />
-                                                                        <Text style={{ fontSize: 12, fontWeight: '700', color: myPromotions.byTarget.get(post.id)?.state === 'live' ? '#fff' : colors.primary, flexShrink: 1 }} numberOfLines={1}>
-                                                                            {promotionLabel(myPromotions.byTarget.get(post.id))}
-                                                                        </Text>
-                                                                    </TouchableOpacity>
-                                                                ) : null}
-                                                            </View>
-
-                                                            <TouchableOpacity
-                                                                style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4, paddingHorizontal: 8, borderRadius: BORDER_RADIUS.sm, backgroundColor: 'rgba(239, 68, 68, 0.1)' }}
-                                                                onPress={() => handleDeletePost(post.id)}
-                                                            >
-                                                                <Ionicons name="trash-outline" size={14} color={colors.error} />
-                                                                <Text style={{ fontSize: 12, fontWeight: '600', color: colors.error }}>Delete</Text>
-                                                            </TouchableOpacity>
-                                                        </View>
-                                                    </View>
-                                                </View>
-                                            ))}
-                                        </View>
+                                        <PostGrid
+                                            posts={posts}
+                                            onOpen={setViewerIndex}
+                                            badgeFor={(post) => {
+                                                const promo = myPromotions.byTarget.get(post.id);
+                                                return promo ? { text: promo.state === 'live' ? 'Promoted' : promotionLabel(promo), live: promo.state === 'live' } : null;
+                                            }}
+                                        />
                                     )}
                                 </View>
                             )}
@@ -1492,6 +1444,37 @@ export default function VendorProfileScreen({ navigation }: any) {
                     vendorId={user?.uid || ''}
                     onSuccess={() => {
                         fetchCatalogItems();
+                    }}
+                />
+
+                {/* A post from the grid, full size: swipe for the next; Promote and Delete under it */}
+                <PostViewer
+                    visible={viewerIndex !== null}
+                    posts={posts}
+                    startIndex={viewerIndex ?? 0}
+                    onClose={() => setViewerIndex(null)}
+                    title="Your posts"
+                    ownerName={businessName}
+                    ownerAvatar={businessImage || null}
+                    canLike={false}
+                    onComments={(post) => handleOpenComments(post)}
+                    actions={(post) => {
+                        const promo = myPromotions.byTarget.get(post.id);
+                        const canPromote = post.type !== 'community' && post.type !== 'repost' && (promo || requestOptions?.enabled);
+                        return (
+                            <>
+                                {canPromote ? (
+                                    <ViewerAction
+                                        icon={promo?.state === 'live' ? 'megaphone' : 'megaphone-outline'}
+                                        label={promo ? promotionLabel(promo) : 'Promote'}
+                                        tone="primary"
+                                        filled={promo?.state === 'live'}
+                                        onPress={() => setPromotingPost(post)}
+                                    />
+                                ) : null}
+                                <ViewerAction icon="trash-outline" label="Delete" tone="danger" onPress={() => handleDeletePost(post.id)} />
+                            </>
+                        );
                     }}
                 />
 

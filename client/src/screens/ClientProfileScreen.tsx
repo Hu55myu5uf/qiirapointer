@@ -18,7 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 // Cached, downscaled images (expo-image) with the same props as React Native Image
 import { Image } from '../components/CachedImage';
 import { confirmAction } from '../utils/alert';
-import { authAPI } from '../services/api';
+import { authAPI, postAPI } from '../services/api';
 import { useAuthStore } from '../store/authStore';
 import { SPACING, FONT_SIZES, BORDER_RADIUS, SHADOWS, CONTENT_MAX_WIDTH } from '../constants/theme';
 import { auth } from '../config/firebase';
@@ -31,7 +31,7 @@ import { VerificationBadgeInline, AvatarVerificationBadge } from '../components/
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as FileSystem from 'expo-file-system/legacy';
 import TabSwipeHandler from '../components/TabSwipeHandler';
-import BrandHeader from '../components/BrandHeader';
+import BrandHeader, { HeaderIconButton } from '../components/BrandHeader';
 import UsernameEditor from '../components/UsernameEditor';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import UpgradeToVendorModal from '../components/UpgradeToVendorModal';
@@ -39,6 +39,10 @@ import { AboutCard, InfoTiles, InfoTile } from '../components/ProfileKit';
 import { verifiedTile } from '../utils/profileTiles';
 import { useMediaComposer } from '../hooks/useMediaComposer';
 import { openChat } from '../navigation/openChat';
+import { ProfileHero, HeroIconButton, HeroMainButton } from '../components/ProfileHero';
+import ProfileTabs from '../components/ProfileTabs';
+import { PostGrid, PostViewer, ViewerAction } from '../components/PostGrid';
+import CommentsSheet from '../components/CommentsSheet';
 
 export default function ClientProfileScreen() {
     const navigation = useNavigation<any>();
@@ -63,6 +67,12 @@ export default function ClientProfileScreen() {
     const [profileImage, setProfileImage] = useState('');
     const [isVerified, setIsVerified] = useState(false);
     const [postNotifications, setPostNotifications] = useState(true);
+    // Tabs under the header: your posts (clients) or admin shortcuts (admins), and settings
+    const [tab, setTab] = useState<'posts' | 'admin' | 'settings'>(isAdmin ? 'admin' : 'posts');
+    const [posts, setPosts] = useState<any[]>([]);
+    const [postsLoading, setPostsLoading] = useState(false);
+    const [viewerIndex, setViewerIndex] = useState<number | null>(null);
+    const [commentsPost, setCommentsPost] = useState<any>(null);
 
     useEffect(() => {
         const loadNotificationPref = async () => {
@@ -89,8 +99,35 @@ export default function ClientProfileScreen() {
     useFocusEffect(
         useCallback(() => {
             fetchProfile();
+            if (!isAdmin) fetchPosts();
         }, [user])
     );
+
+    // Your own posts (posts, questions and reposts you shared in Explore)
+    const fetchPosts = async () => {
+        if (!user?.uid) return;
+        setPostsLoading(true);
+        try {
+            const res = await postAPI.getVendorPosts(user.uid, user.uid);
+            setPosts(res.data?.posts || []);
+        } catch {
+            // keep what is shown
+        } finally {
+            setPostsLoading(false);
+        }
+    };
+
+    const deletePost = (postId: string) => {
+        if (!user?.uid) return;
+        confirmAction('Delete post', 'Delete this post for good? This cannot be undone.', async () => {
+            try {
+                await postAPI.deletePost(postId, { userId: user.uid, role: isAdmin ? 'admin' : 'client' });
+                setPosts(prev => prev.filter(p => p.id !== postId));
+            } catch (e: any) {
+                Alert.alert('Could not delete', e?.response?.data?.error || 'Please try again.');
+            }
+        }, 'Delete');
+    };
 
     const fetchProfile = async () => {
         if (!user) return;
@@ -190,8 +227,8 @@ export default function ClientProfileScreen() {
     }
 
     // Account shortcuts as tiles (instead of large separate cards)
-    const accountTiles: InfoTile[] = [
-        isAdmin ? verifiedTile(true, true) : {
+    const accountTiles: InfoTile[] = isAdmin ? [verifiedTile(true, true)] : [
+        {
             key: 'verified',
             icon: isVerified ? 'shield-checkmark' : 'shield-outline',
             label: 'Identity',
@@ -227,52 +264,52 @@ export default function ClientProfileScreen() {
         },
     ];
 
+    // Admin shortcuts (the admin profile's main tab)
+    const openAdmin = (screen: string) => navigation.navigate('Dashboard', { screen, initial: false });
+    const adminTiles: InfoTile[] = [
+        { key: 'dash', icon: 'bar-chart-outline', label: 'Dashboard', value: 'Dashboard', tone: 'neutral', onPress: () => navigation.navigate('Dashboard', { screen: 'AdminDashboardMain' }) },
+        { key: 'events', icon: 'calendar-outline', label: 'Events', value: 'Events', tone: 'neutral', onPress: () => openAdmin('AdminEvents') },
+        { key: 'promos', icon: 'megaphone-outline', label: 'Promotions', value: 'Promotions & push', tone: 'neutral', onPress: () => openAdmin('AdminPromotions') },
+        { key: 'ann', icon: 'sparkles-outline', label: 'Announcements', value: 'Announcements', tone: 'neutral', onPress: () => openAdmin('AdminAnnouncements') },
+        { key: 'comm', icon: 'people-circle-outline', label: 'Communities', value: 'Communities', tone: 'neutral', onPress: () => openAdmin('Communities') },
+        { key: 'users', icon: 'people-outline', label: 'Users', value: 'Users', tone: 'neutral', onPress: () => navigation.navigate('Users') },
+    ];
+
     return (
         <TabSwipeHandler currentTab="Profile" navigation={navigation}>
             <View style={styles.container}>
-            {/* Pointer bar; your name and the Edit button underneath */}
-            <BrandHeader navigation={navigation}>
-                <View style={styles.profileBar}>
-                    <View style={{ flex: 1, minWidth: 0 }}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                            <Text style={styles.profileBarName} numberOfLines={1} accessibilityRole="header">
-                                {fullName || 'My Profile'}
-                            </Text>
-                            <VerificationBadgeInline isVerified={Boolean(isVerified || isAdmin)} isAdmin={isAdmin} size={18} />
-                        </View>
-                        <Text style={styles.profileBarSub} numberOfLines={1}>
-                            {username ? `@${username}` : ''}{username ? ' · ' : ''}{isAdmin ? 'System Administrator' : 'Client'}
-                        </Text>
-                    </View>
-                    <TouchableOpacity
-                        onPress={() => setIsEditing(!isEditing)}
-                        style={styles.profileBarButton}
-                        accessibilityRole="button"
-                    >
-                        <Text style={styles.profileBarButtonText}>{isEditing ? 'Cancel' : 'Edit profile'}</Text>
-                    </TouchableOpacity>
-                </View>
-            </BrandHeader>
+            {/* Pointer bar: log out and notifications */}
+            <BrandHeader
+                navigation={navigation}
+                actions={<HeaderIconButton icon="log-out-outline" label="Log out" onPress={handleLogout} />}
+            />
 
-            <KeyboardScroll contentContainerStyle={styles.content}>
-                {/* Profile Image with Avatar Verification Badge */}
-                <TouchableOpacity
-                    style={styles.avatarContainer}
-                    onPress={isEditing ? handlePickImage : undefined}
-                    disabled={!isEditing}
-                >
-                    <Image
-                        source={profileImage ? { uri: profileImage } : PLACEHOLDER_AVATARS.client}
-                        style={styles.avatar}
-                    />
-                    <AvatarVerificationBadge isVerified={Boolean(isVerified || isAdmin)} isAdmin={isAdmin} size={26} />
-                    {isEditing && (
-                        <View style={styles.editBadge}>
-                            <Text style={styles.editBadgeText}>📷</Text>
-                        </View>
+            <KeyboardScroll contentContainerStyle={styles.page} showsVerticalScrollIndicator={false}>
+                {/* Cover, photo, name and buttons: the same layout as a vendor profile */}
+                <ProfileHero
+                    avatar={profileImage ? { uri: profileImage } : PLACEHOLDER_AVATARS.client}
+                    onAvatarPress={isEditing ? handlePickImage : undefined}
+                    avatarEditing={isEditing}
+                    isVerified={isVerified}
+                    isAdmin={isAdmin}
+                    name={fullName || (isAdmin ? 'Pointer admin' : 'My profile')}
+                    username={username}
+                    role={isAdmin ? { label: 'Pointer admin', icon: 'shield-checkmark' } : { label: 'Client', icon: 'person' }}
+                    actions={isEditing ? (
+                        <HeroMainButton label="Cancel" onPress={() => setIsEditing(false)} />
+                    ) : (
+                        <>
+                            <HeroIconButton icon="settings-outline" label="Settings" onPress={() => setTab('settings')} />
+                            <HeroMainButton label="Edit" onPress={() => setIsEditing(true)} />
+                        </>
                     )}
-                </TouchableOpacity>
+                >
+                    {!isEditing ? <InfoTiles inline tiles={accountTiles} /> : null}
+                </ProfileHero>
 
+                <View style={styles.content}>
+                {isEditing ? (
+                <>
                 {/* Profile Card */}
                 <View style={styles.card}>
                     {/* Name */}
@@ -338,9 +375,47 @@ export default function ClientProfileScreen() {
                     )}
                 </View>
 
-                <AboutCard title="Your account" style={{ marginHorizontal: 0, marginTop: SPACING.lg }}>
-                    <InfoTiles embedded tiles={accountTiles} />
-                </AboutCard>
+                </>
+                ) : (
+                <>
+                <ProfileTabs
+                    tabs={isAdmin
+                        ? [{ key: 'admin', label: 'Admin' }, { key: 'settings', label: 'Settings' }]
+                        : [{ key: 'posts', label: 'Posts' }, { key: 'settings', label: 'Settings' }]}
+                    active={tab}
+                    onChange={setTab}
+                />
+
+                {tab === 'posts' && !isAdmin ? (
+                    postsLoading && !posts.length ? (
+                        <ActivityIndicator color={colors.primary} style={{ marginVertical: SPACING.lg }} />
+                    ) : posts.length ? (
+                        <PostGrid posts={posts} onOpen={setViewerIndex} />
+                    ) : (
+                        <View style={styles.emptyPosts}>
+                            <Ionicons name="images-outline" size={40} color={colors.textTertiary} />
+                            <Text style={styles.emptyPostsTitle}>No posts yet</Text>
+                            <Text style={styles.emptyPostsText}>Questions, posts and reposts you share in Explore show here.</Text>
+                            <TouchableOpacity style={styles.emptyPostsButton} onPress={() => navigation.navigate('Explore')} accessibilityRole="button">
+                                <Text style={styles.emptyPostsButtonText}>Go to Explore</Text>
+                            </TouchableOpacity>
+                        </View>
+                    )
+                ) : null}
+
+                {tab === 'admin' && isAdmin ? (
+                    <AboutCard title="Admin tools" style={{ marginHorizontal: 0, marginTop: 0 }}>
+                        <InfoTiles embedded tiles={adminTiles} />
+                    </AboutCard>
+                ) : null}
+
+                {tab === 'settings' ? (
+                <>
+                {!isAdmin ? (
+                    <AboutCard title="Your account" style={{ marginHorizontal: 0, marginTop: 0 }}>
+                        <InfoTiles embedded tiles={accountTiles} />
+                    </AboutCard>
+                ) : null}
 
                 {/* Account & Security Card */}
                 <Text style={styles.sectionHeader}>Account & Security</Text>
@@ -392,7 +467,8 @@ export default function ClientProfileScreen() {
                         />
                     </View>
 
-                    {/* Customer Support */}
+                    {/* Customer Support (not for admins: they are the support team) */}
+                    {!isAdmin ? (
                     <TouchableOpacity
                         style={styles.settingRow}
                         onPress={() =>
@@ -415,6 +491,7 @@ export default function ClientProfileScreen() {
                         </View>
                         <Text style={styles.chevron}>›</Text>
                     </TouchableOpacity>
+                    ) : null}
                 </View>
 
                 {/* Logout Button */}
@@ -428,7 +505,33 @@ export default function ClientProfileScreen() {
                     <Ionicons name="log-out-outline" size={20} color={theme === 'dark' ? '#FF8A80' : '#C62828'} />
                     <Text style={[styles.logoutButtonText, { color: theme === 'dark' ? '#FF8A80' : '#C62828' }]}>Log Out</Text>
                 </TouchableOpacity>
+                </>
+                ) : null}
+                </>
+                )}
+                </View>
             </KeyboardScroll>
+
+            {/* A post from the grid, full size: swipe for the next */}
+            <PostViewer
+                visible={viewerIndex !== null}
+                posts={posts}
+                startIndex={viewerIndex ?? 0}
+                onClose={() => setViewerIndex(null)}
+                title="Your posts"
+                ownerName={fullName}
+                ownerAvatar={profileImage || null}
+                canLike={false}
+                onComments={(post) => setCommentsPost(post)}
+                actions={(post) => <ViewerAction icon="trash-outline" label="Delete" tone="danger" onPress={() => deletePost(post.id)} />}
+            />
+            <CommentsSheet
+                visible={Boolean(commentsPost)}
+                post={commentsPost}
+                onClose={() => setCommentsPost(null)}
+                onCountChange={(postId, delta) => setPosts(prev => prev.map(p => p.id === postId ? { ...p, commentsCount: Math.max(0, (p.commentsCount || 0) + delta) } : p))}
+                navigation={navigation}
+            />
 
             {/* Change Password Modal */}
             <ChangePasswordModal
@@ -457,6 +560,17 @@ const getStyles = (colors: any, topInset: number = 0) => {
     // Real safe-area inset (notch, punch-hole camera, landscape); fall back to the status bar height
     const statusBarHeight = topInset || (Platform.OS === 'android' ? (StatusBar.currentHeight || 24) : 0);
     return StyleSheet.create({
+        page: {
+            width: '100%',
+            maxWidth: CONTENT_MAX_WIDTH,
+            alignSelf: 'center',
+            paddingBottom: 130,
+        },
+        emptyPosts: { alignItems: 'center', paddingVertical: SPACING.xl, gap: 6 },
+        emptyPostsTitle: { fontSize: FONT_SIZES.md, fontWeight: '800', color: colors.textPrimary },
+        emptyPostsText: { fontSize: FONT_SIZES.sm, color: colors.textSecondary, textAlign: 'center', paddingHorizontal: SPACING.lg },
+        emptyPostsButton: { marginTop: SPACING.sm, paddingHorizontal: SPACING.lg, height: 40, borderRadius: 20, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
+        emptyPostsButtonText: { color: colors.textInverse, fontWeight: '800' },
         profileBar: {
             flexDirection: 'row',
             alignItems: 'center',
@@ -546,11 +660,7 @@ const getStyles = (colors: any, topInset: number = 0) => {
         borderRadius: BORDER_RADIUS.sm,
     },
     content: {
-        width: '100%',
-        maxWidth: CONTENT_MAX_WIDTH,
-        alignSelf: 'center',
-        padding: SPACING.lg,
-        paddingBottom: 130,
+        paddingHorizontal: SPACING.md,
     },
     avatarContainer: {
         alignSelf: 'center',

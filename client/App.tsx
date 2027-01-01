@@ -396,6 +396,22 @@ function ClientProfileStack() {
   );
 }
 
+// Admin's own profile: photo, name, password, theme and shortcuts to the admin tools
+function AdminProfileStack() {
+  const { colors } = useTheme();
+  return (
+    <Stack.Navigator
+      screenOptions={{
+        headerStyle: { backgroundColor: colors.primary },
+        headerTintColor: colors.textInverse,
+      }}
+    >
+      <Stack.Screen name="AdminProfileMain" component={ClientProfileScreen} options={{ headerShown: false }} />
+      <Stack.Screen name="Notifications" component={NotificationsScreen} options={{ title: 'Notifications' }} />
+    </Stack.Navigator>
+  );
+}
+
 // Favorites tab (client)
 function FavoritesStack() {
   const isGuest = useAuthStore(s => s.isGuest);
@@ -1069,6 +1085,7 @@ function AdminTabs() {
           else if (route.name === 'AnnouncementsTab') iconName = focused ? 'notifications' : 'notifications-outline';
           else if (route.name === 'EventsTab') iconName = focused ? 'calendar' : 'calendar-outline';
           else if (route.name === 'CommunitiesTab') iconName = focused ? 'people-circle' : 'people-circle-outline';
+          else if (route.name === 'AdminProfile') iconName = focused ? 'person-circle' : 'person-circle-outline';
 
           const iconColor = focused
             ? (theme === 'dark' ? '#000000' : '#FFFFFF')
@@ -1106,6 +1123,7 @@ function AdminTabs() {
           <Tab.Screen name="EventsTab" component={AdminDashboardStack} initialParams={{ start: 'AdminEvents' }} options={{ tabBarLabel: 'Events' }} />
           <Tab.Screen name="CommunitiesTab" component={AdminDashboardStack} initialParams={{ start: 'Communities' }} options={{ tabBarLabel: 'Communities' }} />
           <Tab.Screen name="Discover" component={HomeStack} options={{ tabBarLabel: 'Discover vendors' }} />
+          <Tab.Screen name="AdminProfile" component={AdminProfileStack} options={{ tabBarLabel: 'My profile' }} />
         </>
       ) : (
         <>
@@ -1121,6 +1139,13 @@ function AdminTabs() {
             component={UserManagementScreen}
             options={{
               tabBarLabel: 'Users',
+            }}
+          />
+          <Tab.Screen
+            name="AdminProfile"
+            component={AdminProfileStack}
+            options={{
+              tabBarLabel: 'Profile',
             }}
           />
         </>

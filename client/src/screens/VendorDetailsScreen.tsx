@@ -39,6 +39,7 @@ import ReportModal from '../components/ReportModal';
 import { openChat } from '../navigation/openChat';
 import CategoryLabel from '../components/CategoryLabel';
 import ProfileTabs from '../components/ProfileTabs';
+import { PostGrid, PostViewer, ViewerAction } from '../components/PostGrid';
 
 
 // X-Style Theme Customizations
@@ -56,6 +57,9 @@ export default function VendorDetailsScreen({ route, navigation }: any) {
     const { addItem: addToCart } = useCartStore();
     const { startCall } = useCallStore();
     const [selectedPostToShare, setSelectedPostToShare] = useState<any>(null);
+    // The post opened from the grid (index into posts), and a post being reported
+    const [viewerIndex, setViewerIndex] = useState<number | null>(null);
+    const [reportPost, setReportPost] = useState<any>(null);
     const [vendor, setVendor] = useState<any>(null);
     const [agentListingCount, setAgentListingCount] = useState(0);
     const [loading, setLoading] = useState(true);
@@ -688,112 +692,7 @@ export default function VendorDetailsScreen({ route, navigation }: any) {
                                             </Text>
                                         </View>
                                     ) : (
-                                        <View style={{ gap: SPACING.md }}>
-                                            {posts.map((post) => (
-                                                <View key={post.id} style={{ backgroundColor: colors.surface, borderRadius: BORDER_RADIUS.md, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' }}>
-                                                    <View style={{ position: 'relative' }}>
-                                                        <Image
-                                                            source={{ uri: post.mediaUrl || post.thumbnailUrl || 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=400' }}
-                                                            style={{ width: '100%', height: 220, resizeMode: 'cover', backgroundColor: colors.surfaceLight }}
-                                                        />
-                                                        {(post.type === 'reel' || post.type === 'showcase') && (
-                                                            <View style={{ position: 'absolute', top: 8, left: 8, backgroundColor: 'rgba(0,0,0,0.75)', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 12, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                                                                <Ionicons name="play" size={12} color="#fff" />
-                                                                <Text style={{ color: '#fff', fontSize: 10, fontWeight: 'bold' }}>SHOWCASE</Text>
-                                                            </View>
-                                                        )}
-                                                        {post.price !== undefined && post.price !== null && post.price !== '' && Number(post.price) > 0 ? (
-                                                            <View style={{ position: 'absolute', bottom: 8, right: 8, backgroundColor: colors.primary, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 }}>
-                                                                <Text style={{ color: colors.textInverse, fontWeight: 'bold', fontSize: 12 }}>
-                                                                    ₦{Number(post.price).toLocaleString()}
-                                                                </Text>
-                                                            </View>
-                                                        ) : null}
-                                                    </View>
-                                                    <View style={{ padding: SPACING.md }}>
-                                                        <Text style={{ fontSize: FONT_SIZES.sm, color: colors.textPrimary, lineHeight: 20 }}>
-                                                            {post.caption}
-                                                        </Text>
-                                                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: SPACING.sm, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: SPACING.xs }}>
-                                                            <View style={{ flexDirection: 'row', gap: SPACING.md }}>
-                                                                <Text style={{ fontSize: 12, color: colors.textSecondary }}>❤️ {post.likesCount || 0} likes</Text>
-                                                                <TouchableOpacity onPress={() => handleOpenComments(post)} activeOpacity={0.7}>
-                                                                    <Text style={{ fontSize: 12, color: colors.primary, fontWeight: '600' }}>💬 {post.commentsCount || 0} comments</Text>
-                                                                </TouchableOpacity>
-                                                            </View>
-                                                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACING.sm }}>
-                                                                {post.price ? (
-                                                                    <>
-                                                                        <TouchableOpacity
-                                                                            style={{
-                                                                                flexDirection: 'row',
-                                                                                alignItems: 'center',
-                                                                                gap: 4,
-                                                                                backgroundColor: '#10B981',
-                                                                                paddingHorizontal: 8,
-                                                                                paddingVertical: 4,
-                                                                                borderRadius: BORDER_RADIUS.sm,
-                                                                            }}
-                                                                            onPress={() => {
-                                                                                setSelectedProductForOrder({
-                                                                                    id: post.id,
-                                                                                    title: post.caption?.slice(0, 50) || 'Product Item',
-                                                                                    price: post.price,
-                                                                                    image: post.mediaUrl || post.thumbnailUrl,
-                                                                                    category: vendor.category || 'Product',
-                                                                                });
-                                                                                setOrderModalVisible(true);
-                                                                            }}
-                                                                        >
-                                                                            <Ionicons name="flash" size={12} color="#FFFFFF" />
-                                                                            <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#FFFFFF' }}>Order ⚡</Text>
-                                                                        </TouchableOpacity>
-
-                                                                        <TouchableOpacity
-                                                                            style={{
-                                                                                flexDirection: 'row',
-                                                                                alignItems: 'center',
-                                                                                gap: 4,
-                                                                                backgroundColor: colors.primary,
-                                                                                paddingHorizontal: 8,
-                                                                                paddingVertical: 4,
-                                                                                borderRadius: BORDER_RADIUS.sm,
-                                                                            }}
-                                                                            onPress={() => {
-                                                                                addToCart({
-                                                                                    id: post.id,
-                                                                                    postId: post.id,
-                                                                                    title: post.caption?.slice(0, 40) || 'Product Item',
-                                                                                    price: post.price,
-                                                                                    mediaUrl: post.mediaUrl,
-                                                                                    vendorId: vendor.uid || vendor.id,
-                                                                                    vendorName: vendor.businessName,
-                                                                                }, user?.uid);
-                                                                                Alert.alert('Saved to Cart 🛒', 'Item added to your saved cart!');
-                                                                            }}
-                                                                        >
-                                                                            <Ionicons name="cart-outline" size={14} color={colors.textInverse} />
-                                                                            <Text style={{ fontSize: 11, fontWeight: 'bold', color: colors.textInverse }}>Add</Text>
-                                                                        </TouchableOpacity>
-                                                                    </>
-                                                                ) : null}
-                                                                <TouchableOpacity onPress={() => setSelectedPostToShare(post)}>
-                                                                    <Ionicons name="share-social-outline" size={18} color={colors.primary} />
-                                                                </TouchableOpacity>
-                                                                {((user && (user.uid === vendor?.uid || user.uid === vendor?.id || user.uid === post.vendorId)) || userRole === 'admin') && (
-                                                                    <TouchableOpacity
-                                                                        style={{ padding: 4, marginLeft: 2 }}
-                                                                        onPress={() => handleDeletePost(post.id)}
-                                                                    >
-                                                                        <Ionicons name="trash-outline" size={18} color={colors.error} />
-                                                                    </TouchableOpacity>
-                                                                )}
-                                                            </View>
-                                                        </View>
-                                                    </View>
-                                                </View>
-                                            ))}
-                                        </View>
+                                        <PostGrid posts={posts} onOpen={setViewerIndex} />
                                     )}
                                 </View>
                             )}
@@ -1016,6 +915,70 @@ export default function VendorDetailsScreen({ route, navigation }: any) {
                         navigation={navigation}
                     />
                 )}
+
+                {/* A post from the grid, full size: swipe for the next */}
+                <PostViewer
+                    visible={viewerIndex !== null}
+                    posts={posts}
+                    startIndex={viewerIndex ?? 0}
+                    onClose={() => setViewerIndex(null)}
+                    title={vendor?.businessName || 'Posts'}
+                    ownerName={vendor?.businessName}
+                    ownerAvatar={vendor?.businessImage || vendor?.business_image || null}
+                    canLike={!isOwnStore}
+                    onComments={(post) => handleOpenComments(post)}
+                    actions={(post) => {
+                        const canDelete = isOwnStore || userRole === 'admin' || (user && user.uid === post.vendorId);
+                        const hasPrice = post.price !== undefined && post.price !== null && post.price !== '' && Number(post.price) > 0;
+                        return (
+                            <>
+                                {hasPrice && !isOwnStore ? (
+                                    <>
+                                        <ViewerAction icon="flash" label="Order" tone="primary" filled onPress={() => {
+                                            setSelectedProductForOrder({
+                                                id: post.id,
+                                                title: post.caption?.slice(0, 50) || 'Product Item',
+                                                price: post.price,
+                                                image: post.mediaUrl || post.thumbnailUrl,
+                                                category: vendor.category || 'Product',
+                                            });
+                                            setOrderModalVisible(true);
+                                        }} />
+                                        <ViewerAction icon="cart-outline" label="Save" onPress={() => {
+                                            addToCart({
+                                                id: post.id,
+                                                postId: post.id,
+                                                title: post.caption?.slice(0, 40) || 'Product Item',
+                                                price: post.price,
+                                                mediaUrl: post.mediaUrl,
+                                                vendorId: vendor.uid || vendor.id,
+                                                vendorName: vendor.businessName,
+                                            }, user?.uid);
+                                            Alert.alert('Saved to Cart 🛒', 'Item added to your saved cart!');
+                                        }} />
+                                    </>
+                                ) : null}
+                                <ViewerAction icon="share-social-outline" label="Share" onPress={() => setSelectedPostToShare(post)} />
+                                {!isOwnStore && user ? (
+                                    <ViewerAction icon="flag-outline" label="Report" onPress={() => setReportPost(post)} />
+                                ) : null}
+                                {canDelete ? (
+                                    <ViewerAction icon="trash-outline" label="Delete" tone="danger" onPress={() => handleDeletePost(post.id)} />
+                                ) : null}
+                            </>
+                        );
+                    }}
+                />
+                {reportPost ? (
+                    <ReportModal
+                        visible
+                        onClose={() => setReportPost(null)}
+                        targetType="post"
+                        targetId={reportPost.id}
+                        targetUserId={vendor?.uid || vendor?.id || vendorId}
+                        targetTitle={reportPost.caption?.slice(0, 60) || 'Post'}
+                    />
+                ) : null}
 
                 {/* Safety & UGC Moderation Report Modal */}
                 <ReportModal
