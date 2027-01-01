@@ -40,7 +40,7 @@ describe('promotion requests: switched off by default', () => {
     it('options say off and asking is refused', async () => {
         const opt = await api().get('/api/promotions/requests/options');
         expect(opt.status).toBe(200);
-        expect(opt.body).toEqual({ enabled: false, days: [], prices: {} });
+        expect(opt.body).toEqual({ enabled: false, days: [], prices: {}, customDays: null, pricesVisible: false });
         const res = await ask('shop1', { type: 'post', targetId: 'post1', days: 7 });
         expect(res.status).toBe(403);
         expect(await fakeDb.collection('promotion_requests').doc('post_post1').get().then(d => d.exists)).toBe(false);
@@ -76,7 +76,9 @@ describe('promotion requests: switched on', () => {
     it('nobody can ask to promote someone else\'s item, and the input is checked', async () => {
         expect((await ask('shop2', { type: 'post', targetId: 'post1', days: 7 })).status).toBe(403);
         expect((await ask('user1', { type: 'listing', targetId: 'home1', days: 7 })).status).toBe(403);
-        expect((await ask('shop1', { type: 'post', targetId: 'post1', days: 3 })).status).toBe(400);
+        expect((await ask('shop1', { type: 'post', targetId: 'post1', days: 0 })).status).toBe(400);
+        expect((await ask('shop1', { type: 'post', targetId: 'post1', days: 61 })).status).toBe(400);
+        expect((await ask('shop1', { type: 'post', targetId: 'post1', days: 2.5 })).status).toBe(400);
         expect((await ask('shop1', { type: 'banner', targetId: 'post1', days: 7 })).status).toBe(400);
         expect((await ask('shop1', { type: 'post', targetId: '../x', days: 7 })).status).toBe(400);
         expect((await ask('shop1', { type: 'post', targetId: 'ghost', days: 7 })).status).toBe(404);

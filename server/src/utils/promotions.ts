@@ -69,6 +69,34 @@ export const REQUEST_PLACEMENT: Record<RequestType, Placement> = {
     post: 'feed', showcase: 'showcase', event: 'events_featured', listing: 'listings_featured', community: 'communities_featured',
 };
 export const REQUEST_DAYS = [7, 30] as const;
+/** Besides 7 and 30 days, a vendor can ask for any whole number of days in this range. */
+export const REQUEST_MIN_DAYS = 1;
+export const REQUEST_MAX_DAYS = 60;
+export const isRequestDays = (d: unknown): d is number =>
+    typeof d === 'number' && Number.isInteger(d) && d >= REQUEST_MIN_DAYS && d <= REQUEST_MAX_DAYS;
+
+/**
+ * Price for any length, from the 7- and 30-day rate card: up to 7 days at the 7-day daily rate,
+ * between 7 and 30 days sliding from the 7-day price to the 30-day price, beyond 30 at the
+ * 30-day daily rate. So the price per day only goes down as the promotion gets longer, and
+ * 7 and 30 days cost exactly the package price. Rounded to the nearest ₦50.
+ */
+export function quotePrice(placement: Placement, days: number): number {
+    const p = SUGGESTED_PRICES[placement];
+    const d = Math.max(1, Math.round(days));
+    let price: number;
+    if (d <= 7) price = (p.days7 / 7) * d;
+    else if (d < 30) price = p.days7 + ((d - 7) * (p.days30 - p.days7)) / 23;
+    else price = (p.days30 / 30) * d;
+    return Math.round(price / 50) * 50;
+}
+
+/**
+ * Whether the app may show the cost per day next to the custom length. Off unless
+ * PROMOTION_PRICES_VISIBLE=yes: Google Play's payments policy objects to prices for things
+ * paid outside the app, so switch it off before the Play review.
+ */
+export const promotionPricesVisible = () => (process.env.PROMOTION_PRICES_VISIBLE || '').trim().toLowerCase() === 'yes';
 export const promotionRequestsEnabled = () => (process.env.PROMOTION_REQUESTS_ENABLED || '').trim().toLowerCase() === 'yes';
 
 export const PAYMENT_METHODS = ['bank_transfer', 'complimentary'] as const; // paystack is recorded by the server itself

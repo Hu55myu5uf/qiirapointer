@@ -12,6 +12,7 @@ import {
     PLACEMENTS, Placement, PROMOTION_TYPES, PromotionType, SUGGESTED_PRICES, PAYMENT_METHODS, MAX_DAYS,
     promotionState, promotionsEnabled, slotConflicts, withLog, invalidatePromotions, livePromotions, publicPromotion, isLivePromotionId,
     REQUEST_TYPES, RequestType, REQUEST_PLACEMENT, REQUEST_DAYS, promotionRequestsEnabled,
+    REQUEST_MIN_DAYS, REQUEST_MAX_DAYS, isRequestDays, quotePrice, promotionPricesVisible,
 } from '../utils/promotions';
 import { createNotification } from '../utils/notifications';
 import { notifyAdmins } from '../utils/adminAlerts';
@@ -261,12 +262,7 @@ const isRequestType = (v: unknown): v is RequestType => typeof v === 'string' &&
 const requestRef = (type: RequestType, targetId: string) => db.collection('promotion_requests').doc(`${type}_${targetId}`);
 
 /** Suggested price for a number of days, from the rate card. */
-function suggestedPrice(placement: Placement, days: number) {
-    const p = SUGGESTED_PRICES[placement];
-    if (days === 7) return p.days7;
-    if (days === 30) return p.days30;
-    return Math.round((p.days30 / 30) * days);
-}
+const suggestedPrice = (placement: Placement, days: number) => quotePrice(placement, days);
 
 /** The item a request is for: it must exist, belong to the person asking and suit the promotion. */
 async function checkRequestTarget(type: RequestType, targetId: string, uid: string) {
@@ -297,6 +293,10 @@ router.get('/requests/options', (_req: Request, res: Response) => {
         enabled,
         days: enabled ? REQUEST_DAYS : [],
         prices: enabled ? Object.fromEntries(REQUEST_TYPES.map(t => [t, SUGGESTED_PRICES[REQUEST_PLACEMENT[t]]])) : {},
+        // Any whole number of days in this range can be asked for ("Custom")
+        customDays: enabled ? { min: REQUEST_MIN_DAYS, max: REQUEST_MAX_DAYS } : null,
+        // The app shows the cost per day only while this is on (PROMOTION_PRICES_VISIBLE=yes)
+        pricesVisible: enabled && promotionPricesVisible(),
     });
 });
 
@@ -312,7 +312,7 @@ router.post('/requests', authenticateUser, writeLimiter, async (req: Request, re
         need(isRequestType(b.type), 'Choose what to promote');
         const type = b.type as RequestType;
         const days = Number(b.days);
-        need((REQUEST_DAYS as readonly number[]).includes(days), 'Choose how long to promote it for');
+        need(isRequestDays(days), `Choose how long to promote it for (${REQUEST_MIN_DAYS} to ${REQUEST_MAX_DAYS} days)`);
         const targetId = str(b.targetId, 128);
         const uid = req.user!.uid;
         await checkRequestTarget(type, targetId, uid);

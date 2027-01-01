@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, StyleSheet, Switch, TouchableOpacity, Modal, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, Switch, TouchableOpacity, Modal, ActivityIndicator, TextInput } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTheme } from '../context/ThemeContext';
 import { promotionAPI } from '../services/api';
@@ -7,15 +7,20 @@ import { toast } from '../store/toastStore';
 
 /**
  * "Promote this" on the upload screens (posts, Showcase videos, events, homes, communities).
- * Sends a request to Pointer; an admin reviews it and contacts the vendor (no prices or payment in the app).
+ * Sends a request to Pointer; an admin reviews it and contacts the vendor. No payment happens in the
+ * app. The length is 7 days, 30 days or Custom (any number of days the server allows); the cost
+ * per day is shown under Custom only while the server's PROMOTION_PRICES_VISIBLE switch is on.
  * Draws nothing while requests are switched off on the server (the default for now).
  */
 
 export type RequestType = 'post' | 'showcase' | 'event' | 'listing' | 'community';
-export interface PromoteChoice { on: boolean; days: number }
+export interface PromoteChoice { on: boolean; days: number; custom?: boolean }
 export const NO_PROMOTION: PromoteChoice = { on: false, days: 7 };
 
-type Options = { enabled: boolean; days: number[]; prices: Record<string, { days7: number; days30: number }> };
+type Options = {
+    enabled: boolean; days: number[]; prices: Record<string, { days7: number; days30: number }>;
+    customDays: { min: number; max: number } | null; pricesVisible: boolean;
+};
 let cached: { at: number; data: Options } | null = null;
 const CACHE_MS = 10 * 60 * 1000;
 
@@ -27,11 +32,14 @@ export function usePromotionRequestOptions(): Options | null {
         let live = true;
         promotionAPI.requestOptions()
             .then(res => {
-                const data: Options = { enabled: Boolean(res.data?.enabled), days: res.data?.days || [], prices: res.data?.prices || {} };
+                const data: Options = {
+                    enabled: Boolean(res.data?.enabled), days: res.data?.days || [], prices: res.data?.prices || {},
+                    customDays: res.data?.customDays || null, pricesVisible: Boolean(res.data?.pricesVisible),
+                };
                 cached = { at: Date.now(), data };
                 if (live) setOpts(data);
             })
-            .catch(() => { if (live) setOpts({ enabled: false, days: [], prices: {} }); });
+            .catch(() => { if (live) setOpts({ enabled: false, days: [], prices: {}, customDays: null, pricesVisible: false }); });
         return () => { live = false; };
     }, []);
     return opts;
@@ -40,6 +48,88 @@ export function usePromotionRequestOptions(): Options | null {
 const NOUN: Record<RequestType, string> = {
     post: 'post', showcase: 'video', event: 'event', listing: 'home', community: 'community',
 };
+
+/** Same formula as the server's quotePrice: 7 and 30 days are the package prices, per day falls with length. */
+export function quotePrice(rate: { days7: number; days30: number } | undefined, days: number): number | null {
+    if (!rate || !(days > 0)) return null;
+    const d = Math.round(days);
+    let price: number;
+    if (d <= 7) price = (rate.days7 / 7) * d;
+    else if (d < 30) price = rate.days7 + ((d - 7) * (rate.days30 - rate.days7)) / 23;
+    else price = (rate.days30 / 30) * d;
+    return Math.round(price / 50) * 50;
+}
+const naira = (n: number) => `₦${Math.round(n).toLocaleString()}`;
+
+/** 7 days · 30 days · Custom. Custom opens a day counter; the cost per day shows only when allowed. */
+function DaysPicker({ type, opts, value, onChange }: { type: RequestType; opts: Options; value: PromoteChoice; onChange: (c: PromoteChoice) => void }) {
+    const { colors } = useTheme();
+    const styles = useMemo(() => getStyles(colors), [colors]);
+    const range = opts.customDays;
+    const [draft, setDraft] = useState(String(value.days));
+    useEffect(() => { setDraft(String(value.days)); }, [value.days]);
+    const clamp = (n: number) => (range ? Math.min(range.max, Math.max(range.min, Math.round(n) || range.min)) : n);
+    const setDays = (n: number) => onChange({ ...value, days: clamp(n), custom: true });
+    const price = opts.pricesVisible ? quotePrice(opts.prices[type], value.days) : null;
+
+    return (
+        <>
+            <View style={styles.chips}>
+                {opts.days.map(d => {
+                    const on = !value.custom && value.days === d;
+                    return (
+                        <TouchableOpacity key={d} style={[styles.chip, on && styles.chipOn]} onPress={() => onChange({ ...value, days: d, custom: false })}
+                            accessibilityRole="radio" accessibilityState={{ selected: on }}>
+                            <Text style={[styles.chipText, on && styles.chipTextOn]}>{d} days</Text>
+                        </TouchableOpacity>
+                    );
+                })}
+                {range ? (
+                    <TouchableOpacity style={[styles.chip, value.custom && styles.chipOn]} onPress={() => onChange({ ...value, custom: true, days: clamp(value.days) })}
+                        accessibilityRole="radio" accessibilityState={{ selected: Boolean(value.custom) }}>
+                        <Text style={[styles.chipText, value.custom && styles.chipTextOn]}>Custom</Text>
+                    </TouchableOpacity>
+                ) : null}
+            </View>
+            {value.custom && range ? (
+                <View style={styles.customBox}>
+                    <View style={styles.stepper}>
+                        <TouchableOpacity style={styles.stepBtn} onPress={() => setDays(value.days - 1)} disabled={value.days <= range.min}
+                            accessibilityRole="button" accessibilityLabel="One day less">
+                            <Ionicons name="remove" size={20} color={value.days <= range.min ? colors.textTertiary : colors.textPrimary} />
+                        </TouchableOpacity>
+                        <View style={styles.dayField}>
+                            <TextInput
+                                style={styles.dayInput}
+                                value={draft}
+                                onChangeText={t => setDraft(t.replace(/[^0-9]/g, '').slice(0, 3))}
+                                onBlur={() => setDays(Number(draft))}
+                                onSubmitEditing={() => setDays(Number(draft))}
+                                keyboardType="number-pad"
+                                returnKeyType="done"
+                                accessibilityLabel="Number of days"
+                            />
+                            <Text style={styles.dayUnit}>{value.days === 1 ? 'day' : 'days'}</Text>
+                        </View>
+                        <TouchableOpacity style={styles.stepBtn} onPress={() => setDays(value.days + 1)} disabled={value.days >= range.max}
+                            accessibilityRole="button" accessibilityLabel="One day more">
+                            <Ionicons name="add" size={20} color={value.days >= range.max ? colors.textTertiary : colors.textPrimary} />
+                        </TouchableOpacity>
+                    </View>
+                    <Text style={styles.sub}>Any length from {range.min} to {range.max} days.</Text>
+                    {price ? (
+                        <View style={styles.priceRow}>
+                            <Ionicons name="pricetag-outline" size={14} color={colors.primary} />
+                            <Text style={styles.priceText}>
+                                About {naira(price / value.days)} per day · {naira(price)} for {value.days} {value.days === 1 ? 'day' : 'days'}
+                            </Text>
+                        </View>
+                    ) : null}
+                </View>
+            ) : null}
+        </>
+    );
+}
 
 export function PromoteRequestToggle({ type, value, onChange }: { type: RequestType; value: PromoteChoice; onChange: (c: PromoteChoice) => void }) {
     const { colors } = useTheme();
@@ -61,16 +151,7 @@ export function PromoteRequestToggle({ type, value, onChange }: { type: RequestT
             </View>
             {value.on ? (
                 <>
-                    <View style={styles.chips}>
-                        {opts.days.map(d => (
-                            <TouchableOpacity key={d} style={[styles.chip, value.days === d && styles.chipOn]} onPress={() => onChange({ ...value, days: d })}
-                                accessibilityRole="radio" accessibilityState={{ selected: value.days === d }}>
-                                <Text style={[styles.chipText, value.days === d && styles.chipTextOn]}>
-                                    {d} days
-                                </Text>
-                            </TouchableOpacity>
-                        ))}
-                    </View>
+                    <DaysPicker type={type} opts={opts} value={value} onChange={onChange} />
                     <Text style={styles.sub}>
                         Pointer's team reviews your request and contacts you to set it up.
                     </Text>
@@ -101,6 +182,14 @@ const getStyles = (colors: any) => StyleSheet.create({
     chipOn: { backgroundColor: colors.primary, borderColor: colors.primary },
     chipText: { fontSize: 13, fontWeight: '700', color: colors.textPrimary },
     chipTextOn: { color: '#fff' },
+    customBox: { gap: 6, padding: 10, borderRadius: 12, backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border },
+    stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 },
+    stepBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+    dayField: { flexDirection: 'row', alignItems: 'baseline', gap: 6, minWidth: 90, justifyContent: 'center' },
+    dayInput: { fontSize: 24, fontWeight: '900', color: colors.textPrimary, minWidth: 44, textAlign: 'center', paddingVertical: 2 },
+    dayUnit: { fontSize: 14, fontWeight: '700', color: colors.textSecondary },
+    priceRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    priceText: { fontSize: 13, fontWeight: '800', color: colors.primary, flexShrink: 1 },
 });
 
 // ------------------------------------------------------------------ status on your own posts
@@ -176,15 +265,7 @@ export function PromotionSheet({ type, targetId, item, onClose, onChanged }: {
         body = opts?.enabled ? (
             <>
                 <Text style={sheet.text}>Ask Pointer to feature this {NOUN[type]} so more people see it.</Text>
-                <View style={styles.chips}>
-                    {opts.days.map(d => {
-                        return (
-                            <TouchableOpacity key={d} style={[styles.chip, choice.days === d && styles.chipOn]} onPress={() => setChoice({ on: true, days: d })}>
-                                <Text style={[styles.chipText, choice.days === d && styles.chipTextOn]}>{d} days</Text>
-                            </TouchableOpacity>
-                        );
-                    })}
-                </View>
+                <DaysPicker type={type} opts={opts} value={choice} onChange={setChoice} />
                 <Text style={styles.sub}>Pointer's team reviews your request and contacts you to set it up.</Text>
                 <TouchableOpacity style={[sheet.primary, busy && { opacity: 0.6 }]} disabled={busy}
                     onPress={() => run(() => promotionAPI.request({ type, targetId, days: choice.days }), 'Request sent. Pointer will contact you about it.')}>
