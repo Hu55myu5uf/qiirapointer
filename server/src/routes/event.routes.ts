@@ -4,11 +4,12 @@ import QRCode from 'qrcode';
 import { db, FieldValue } from '../config/firebase';
 import { authenticateUser, optionalAuthenticateUser } from '../utils/authMiddleware';
 import { writeLimiter } from '../utils/rateLimiter';
-import { getDisplayProfiles, usableImage } from '../utils/profiles';
+import { getDisplayProfiles, getDisplayProfile, usableImage } from '../utils/profiles';
 import { livePromotions } from '../utils/promotions';
 import { uidForUsername } from '../utils/usernames';
 import { createNotification } from '../utils/notifications';
 import { notifyAdmins } from '../utils/adminAlerts';
+import { buildTicketPdf, fetchTicketImage } from '../utils/ticketPdf';
 import { notifyUser } from '../utils/pushNotifications';
 
 /**
@@ -407,10 +408,14 @@ router.get('/tickets/mine', authenticateUser, async (req: Request, res: Response
         const events = await Promise.all(tickets.map(t => db.collection('events').doc(t.eventId).get()));
         const byId = new Map(events.filter(e => e.exists).map(e => [e.id, { id: e.id, ...(e.data() as any) }]));
         const organisers = await getDisplayProfiles([...byId.values()].map(e => e.organiserId));
+        const me = await getDisplayProfile(req.user!.uid);
         const out = await Promise.all(tickets.filter(t => byId.has(t.eventId)).map(async t => {
             const e = byId.get(t.eventId)!;
+            const type = (e.ticketTypes || []).find((tt: any) => tt.id === t.ticketTypeId);
             return {
                 ...presentTicket(t),
+                ticketKind: type?.kind || null,
+                holderAvatar: me.avatar || '',
                 qr: await QRCode.toDataURL(ticketQrPayload(t.id), { margin: 1, width: 360, errorCorrectionLevel: 'M' }),
                 event: presentEvent(e, organisers.get(e.organiserId), { attendee: true, myTicketId: t.id }),
             };
@@ -418,6 +423,48 @@ router.get('/tickets/mine', authenticateUser, async (req: Request, res: Response
         out.sort((a, b) => ms(a.event.startAt) - ms(b.event.startAt));
         res.json({ tickets: out });
     } catch (e) { sendError(res, e, 'Load your tickets'); }
+});
+
+/**
+ * @route GET /api/events/tickets/:ticketId/pdf
+ * @desc  The ticket as a printable PDF (banner, event details, ticket type, attendee and photo,
+ *        code and QR). For the ticket holder, the event's organiser and admins.
+ */
+router.get('/tickets/:ticketId/pdf', authenticateUser, async (req: Request, res: Response) => {
+    try {
+        const ticketId = String(req.params.ticketId);
+        if (!/^[A-Za-z0-9_-]{1,200}$/.test(ticketId)) throw new EventError(404, 'Ticket not found');
+        const snap = await db.collection('event_tickets').doc(ticketId).get();
+        if (!snap.exists) throw new EventError(404, 'Ticket not found');
+        const t = { id: snap.id, ...(snap.data() as any) };
+        const e = await loadEvent(t.eventId);
+        const uid = req.user!.uid;
+        if (t.attendeeId !== uid && !isOrganiserOf(e, req) && !isAdminUser(req)) throw new EventError(404, 'Ticket not found');
+        if (t.status !== 'active') throw new EventError(400, 'This ticket was cancelled');
+        const [holder, organiser] = await Promise.all([getDisplayProfile(t.attendeeId), getDisplayProfile(e.organiserId)]);
+        const [banner, avatar] = await Promise.all([fetchTicketImage(e.bannerUrl), fetchTicketImage(holder.avatar)]);
+        const type = (e.ticketTypes || []).find((tt: any) => tt.id === t.ticketTypeId);
+        const pdf = await buildTicketPdf({
+            qrPayload: ticketQrPayload(t.id),
+            code: t.code,
+            ticketId: t.id,
+            ticketName: t.ticketName || type?.name || 'Ticket',
+            ticketKind: type?.kind || null,
+            holderName: t.holder?.fullName || holder.name || 'Guest',
+            holderAvatar: avatar,
+            checkedIn: Boolean(t.checkedInAt),
+            event: {
+                title: e.title, startAt: e.startAt, endAt: e.endAt, mode: e.mode,
+                venueName: e.venueName, address: e.address, city: e.city, state: e.state,
+                organiserName: organiser.name, banner,
+            },
+        });
+        const safeCode = String(t.code || 'ticket').replace(/[^A-Za-z0-9]/g, '');
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader('Content-Disposition', `attachment; filename="pointer-ticket-${safeCode}.pdf"`);
+        res.setHeader('Cache-Control', 'private, no-store');
+        res.send(pdf);
+    } catch (err) { sendError(res, err, 'Download ticket'); }
 });
 
 function presentTicket(t: any) {
