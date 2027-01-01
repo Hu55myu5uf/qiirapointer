@@ -18,6 +18,7 @@ export type NotificationType =
     | 'mention'
     | 'reply'
     | 'event'
+    | 'job'
     | 'community'
     | 'consent'
     | 'admin'

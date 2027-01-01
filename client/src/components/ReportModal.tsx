@@ -20,7 +20,7 @@ import { moderationAPI } from '../services/api';
 export interface ReportModalProps {
     visible: boolean;
     onClose: () => void;
-    targetType: 'post' | 'comment' | 'user' | 'vendor' | 'listing' | 'event';
+    targetType: 'post' | 'comment' | 'user' | 'vendor' | 'listing' | 'event' | 'job';
     targetId: string;
     targetUserId?: string;
     targetTitle?: string;
@@ -51,7 +51,7 @@ export default function ReportModal({
     const [details, setDetails] = useState('');
     const [loading, setLoading] = useState(false);
 
-    const typeLabel = targetType === 'vendor' ? 'Business' : targetType === 'post' ? 'Post' : targetType === 'comment' ? 'Comment' : 'User';
+    const typeLabel = targetType === 'vendor' ? 'Business' : targetType === 'post' ? 'Post' : targetType === 'comment' ? 'Comment' : targetType === 'job' ? 'Job' : targetType === 'event' ? 'Event' : targetType === 'listing' ? 'Listing' : 'User';
 
     const handleSubmit = async () => {
         if (!selectedReason) {

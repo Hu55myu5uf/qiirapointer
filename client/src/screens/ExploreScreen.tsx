@@ -1088,13 +1088,14 @@ export default function ExploreScreen({ navigation, route }: any) {
                     </View>
                 ) : null}
 
-                {/* The four main parts of Explore: big, clear tiles (swipe moves between them too) */}
+                {/* The main parts of Explore: big, clear tiles (swipe moves between them too) */}
                 <View style={styles.sectionTiles}>
                     {([
                         { key: 'feed', label: 'Feed', icon: 'grid', a11y: 'Explore feed', active: activeTab === 'feed', onPress: () => setActiveTab('feed') },
                         { key: 'reels', label: 'Showcase', icon: 'play-circle', a11y: 'Showcase videos', active: activeTab === 'reels', onPress: () => setActiveTab('reels') },
                         { key: 'homes', label: 'Homes', icon: 'home', a11y: 'Homes and spaces for rent or sale', active: false, onPress: () => navigation.navigate('Listings') },
                         { key: 'events', label: 'Events', icon: 'calendar', a11y: 'Events', active: false, onPress: () => navigation.navigate('Events') },
+                        { key: 'jobs', label: 'Jobs', icon: 'briefcase', a11y: 'Jobs: people asking for services', active: false, onPress: () => navigation.navigate('Jobs') },
                     ] as const).map(t => (
                         <TouchableOpacity
                             key={t.key}
@@ -1645,7 +1646,7 @@ const getStyles = (colors: any, topInset: number = 0) => {
         },
         sectionTiles: {
             flexDirection: 'row',
-            gap: 8,
+            gap: 6,
             marginHorizontal: SPACING.md,
             marginBottom: SPACING.sm,
         },
@@ -1654,6 +1655,7 @@ const getStyles = (colors: any, topInset: number = 0) => {
             alignItems: 'center',
             justifyContent: 'center',
             paddingVertical: 8,
+            paddingHorizontal: 2,
             borderRadius: 16,
             backgroundColor: colors.surfaceLight,
             borderWidth: 1,
@@ -1677,7 +1679,7 @@ const getStyles = (colors: any, topInset: number = 0) => {
             backgroundColor: colors.textInverse,
         },
         sectionLabel: {
-            fontSize: 12,
+            fontSize: 11,
             fontWeight: '800',
             color: colors.textPrimary,
         },

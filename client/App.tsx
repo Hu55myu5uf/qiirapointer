@@ -53,6 +53,9 @@ import EventsScreen from './src/screens/EventsScreen';
 import EventDetailScreen from './src/screens/EventDetailScreen';
 import EventFormScreen from './src/screens/EventFormScreen';
 import MyTicketsScreen from './src/screens/MyTicketsScreen';
+import JobsScreen from './src/screens/JobsScreen';
+import JobDetailScreen from './src/screens/JobDetailScreen';
+import JobFormScreen from './src/screens/JobFormScreen';
 import MyEventsScreen from './src/screens/MyEventsScreen';
 import EventManageScreen from './src/screens/EventManageScreen';
 import ScanTicketScreen from './src/screens/ScanTicketScreen';
@@ -134,6 +137,21 @@ function HomeStack() {
         name="Events"
         component={EventsScreen}
         options={{ title: 'Events' }}
+      />
+      <Stack.Screen
+        name="Jobs"
+        component={JobsScreen}
+        options={{ title: 'Jobs' }}
+      />
+      <Stack.Screen
+        name="JobDetail"
+        component={JobDetailScreen}
+        options={{ title: 'Job' }}
+      />
+      <Stack.Screen
+        name="JobForm"
+        component={isGuest ? SignInRequiredScreen : JobFormScreen}
+        options={({ route }: any) => ({ title: route?.params?.job ? 'Edit job' : 'Post a job' })}
       />
       <Stack.Screen
         name="EventDetail"
@@ -251,6 +269,21 @@ function ExploreStack() {
         name="Events"
         component={EventsScreen}
         options={{ title: 'Events' }}
+      />
+      <Stack.Screen
+        name="Jobs"
+        component={JobsScreen}
+        options={{ title: 'Jobs' }}
+      />
+      <Stack.Screen
+        name="JobDetail"
+        component={JobDetailScreen}
+        options={{ title: 'Job' }}
+      />
+      <Stack.Screen
+        name="JobForm"
+        component={isGuest ? SignInRequiredScreen : JobFormScreen}
+        options={({ route }: any) => ({ title: route?.params?.job ? 'Edit job' : 'Post a job' })}
       />
       <Stack.Screen
         name="EventDetail"
@@ -931,6 +964,21 @@ function AdminDashboardStack({ route }: any) {
         options={{ title: 'Events' }}
       />
       <Stack.Screen
+        name="Jobs"
+        component={JobsScreen}
+        options={{ title: 'Jobs' }}
+      />
+      <Stack.Screen
+        name="JobDetail"
+        component={JobDetailScreen}
+        options={{ title: 'Job' }}
+      />
+      <Stack.Screen
+        name="JobForm"
+        component={isGuest ? SignInRequiredScreen : JobFormScreen}
+        options={({ route }: any) => ({ title: route?.params?.job ? 'Edit job' : 'Post a job' })}
+      />
+      <Stack.Screen
         name="EventDetail"
         component={EventDetailScreen}
         options={{ title: 'Event' }}
@@ -1217,6 +1265,9 @@ function MainApp() {
       } else if (target.type === 'event' && target.eventId) {
         // Event reminders, announcements, review results
         go(() => nav.navigate(role === 'admin' ? 'Dashboard' : 'Explore', { screen: 'EventDetail', params: { eventId: target.eventId }, initial: false }));
+      } else if (target.type === 'job' && target.jobId) {
+        // "New job near you" / "X is interested in your job" / "Your job was removed"
+        go(() => nav.navigate(role === 'admin' ? 'Dashboard' : 'Explore', { screen: 'JobDetail', params: { jobId: target.jobId }, initial: false }));
       } else if (target.type === 'admin' && role === 'admin' && target.screen) {
         // "New promotion request" / "New event to review": open that admin screen and tab
         go(() => nav.navigate('Dashboard', { screen: target.screen, params: { tab: target.tab }, initial: false }));

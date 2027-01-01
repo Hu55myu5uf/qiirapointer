@@ -111,6 +111,7 @@ export type NotificationTarget =
     | { type: 'mention' | 'reply' | 'repost'; postId: string }
     | { type: 'review'; vendorId: string }
     | { type: 'event'; eventId: string }
+    | { type: 'job'; jobId: string }
     | { type: 'promotion'; campaignId?: string; linkKind?: 'vendor' | 'event'; linkId?: string }
     | { type: 'consent'; requestId?: string }
     | { type: 'admin'; screen?: 'AdminPromotions' | 'AdminEvents'; tab?: string; eventId?: string };

@@ -11,10 +11,10 @@ import { View, PanResponder, StyleSheet, StyleProp, ViewStyle } from 'react-nati
  * It is also off while a map is on screen (pass disableSwipe), so moving the map
  * never jumps to another page.
  *
- * Homes and Events are separate screens in the Explore stack; they only swipe when
+ * Homes, Events and Jobs are separate screens in the Explore stack; they only swipe when
  * they were opened from Explore (not from Discover, Messages or a profile).
  */
-export type ExplorePage = 'feed' | 'reels' | 'homes' | 'events';
+export type ExplorePage = 'feed' | 'reels' | 'homes' | 'events' | 'jobs';
 
 interface TabSwipeHandlerProps {
     /** Only 'Explore' swipes; any other value just renders the children. */
@@ -28,8 +28,8 @@ interface TabSwipeHandlerProps {
     disableSwipe?: boolean;
 }
 
-const ORDER: ExplorePage[] = ['feed', 'reels', 'homes', 'events'];
-const SCREEN: Record<'homes' | 'events', string> = { homes: 'Listings', events: 'Events' };
+const ORDER: ExplorePage[] = ['feed', 'reels', 'homes', 'events', 'jobs'];
+const SCREEN: Record<'homes' | 'events' | 'jobs', string> = { homes: 'Listings', events: 'Events', jobs: 'Jobs' };
 
 /** True when this screen sits in the Explore stack (ExploreMain is below it). */
 function inExploreStack(navigation: any): boolean {
@@ -81,7 +81,7 @@ export default function TabSwipeHandler({
         const p = live.current;
         if (p.disableSwipe || p.currentTab !== 'Explore') return false;
         // Homes and Events only swipe when opened from Explore
-        if (p.activeSubTab === 'homes' || p.activeSubTab === 'events') return inExploreStack(p.navigation);
+        if (p.activeSubTab === 'homes' || p.activeSubTab === 'events' || p.activeSubTab === 'jobs') return inExploreStack(p.navigation);
         return true;
     };
 

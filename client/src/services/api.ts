@@ -363,6 +363,22 @@ export const eventAPI = {
     feature: (id: string, featured: boolean) => api.post(`/events/${encodeURIComponent(id)}/feature`, { featured }),
 };
 
+/** Pointer Jobs: people ask for a service; vendors in that category nearby are alerted */
+export const jobAPI = {
+    list: (params?: Record<string, any>) => api.get('/jobs', { params }),
+    mine: () => api.get('/jobs/mine'),
+    get: (id: string) => api.get(`/jobs/${encodeURIComponent(id)}`),
+    create: (data: any) => api.post('/jobs', data),
+    update: (id: string, data: any) => api.put(`/jobs/${encodeURIComponent(id)}`, data),
+    setStatus: (id: string, status: 'filled' | 'closed' | 'open') => api.post(`/jobs/${encodeURIComponent(id)}/status`, { status }),
+    remove: (id: string, reason?: string) => api.delete(`/jobs/${encodeURIComponent(id)}`, { data: { reason } }),
+    interest: (id: string) => api.post(`/jobs/${encodeURIComponent(id)}/interest`),
+    interested: (id: string) => api.get(`/jobs/${encodeURIComponent(id)}/interested`),
+    alerts: () => api.get('/jobs/settings/alerts'),
+    setAlerts: (enabled: boolean) => api.put('/jobs/settings/alerts', { enabled }),
+    adminList: (status: 'open' | 'filled' | 'closed' | 'removed') => api.get('/jobs/admin/list', { params: { status } }),
+};
+
 /** Age and parent/guardian consent (people aged 13–17: chats, calls and location features) */
 export const consentAPI = {
     me: () => api.get('/consent/me'),
@@ -456,7 +472,7 @@ export const callAPI = {
 
 export const moderationAPI = {
     reportContent: (data: {
-        targetType: 'post' | 'comment' | 'user' | 'vendor' | 'listing' | 'event';
+        targetType: 'post' | 'comment' | 'user' | 'vendor' | 'listing' | 'event' | 'job';
         targetId: string;
         targetUserId?: string;
         targetTitle?: string;

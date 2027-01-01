@@ -27,7 +27,7 @@ export const REPORT_REASONS = [
 router.post('/report', authenticateUser, reportLimiter, async (req: Request, res: Response) => {
     try {
         const {
-            targetType,    // 'post' | 'comment' | 'user' | 'vendor' | 'listing' | 'event'
+            targetType,    // 'post' | 'comment' | 'user' | 'vendor' | 'listing' | 'event' | 'job'
             targetId,      // ID of the reported entity
             targetUserId,  // User ID responsible for the content
             targetTitle,   // Optional preview or title
@@ -42,7 +42,7 @@ router.post('/report', authenticateUser, reportLimiter, async (req: Request, res
             });
         }
 
-        const validTypes = ['post', 'comment', 'user', 'vendor', 'listing', 'event'];
+        const validTypes = ['post', 'comment', 'user', 'vendor', 'listing', 'event', 'job'];
         if (!validTypes.includes(targetType)) {
             return res.status(400).json({ error: `Invalid targetType. Allowed: ${validTypes.join(', ')}` });
         }
@@ -257,6 +257,11 @@ router.put('/reports/:id/resolve', authenticateUser, requireAdmin, async (req: R
             } else if (reportData.targetType === 'comment') {
                 await deleteComment(reportData.targetId);
                 console.log(`🗑️ Admin removed reported comment: ${reportData.targetId}`);
+            } else if (reportData.targetType === 'job') {
+                await db.collection('jobs').doc(String(reportData.targetId)).set({
+                    status: 'removed', removedBy: req.user!.uid, removedReason: `Reported: ${reportData.reason}`, updatedAt: now,
+                }, { merge: true });
+                console.log(`🗑️ Admin removed reported job: ${reportData.targetId}`);
             } else {
                 return res.status(400).json({ error: 'Use "suspend_user" for reported users and vendors' });
             }
